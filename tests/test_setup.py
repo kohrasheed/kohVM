@@ -127,4 +127,48 @@ def test_start_when_already_running(here: Path, monkeypatch):
 
     monkeypatch.setattr("uvicorn.run", busy)
     r = CliRunner().invoke(app, ["-c", str(here / "config.yaml"), "start"])
-    assert r.exit_code == 3 and "already running" in r.output
+    assert r.exit_code == 3 and "Port 8080 is used by another program" in r.output
+    assert "setup --port 8081" in r.output
+
+
+def test_port_busy_message_tells_copies_apart(here: Path):
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from vmtool.cli.main import _port_busy_message
+    from vmtool.config import Config, PathsConfig, WebConfig
+    from vmtool.web.app import _config_id
+
+    mine = Config(paths=PathsConfig(data_root=here / "data"))
+    other = Config(paths=PathsConfig(data_root=here / "elsewhere"))
+    holder = {"cfg": mine}
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200)
+            self.send_header("X-App", "vmtool")
+            self.send_header("X-Config-Id", _config_id(holder["cfg"]))
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        port = srv.server_address[1]
+        mine.web, other.web = WebConfig(port=port), WebConfig(port=port)
+        url = f"http://127.0.0.1:{port}/"
+        assert "already running with these settings" in _port_busy_message(mine, url)
+        holder["cfg"] = other
+        assert "different vmtool copy" in _port_busy_message(mine, url)
+    finally:
+        srv.shutdown()
+
+
+def test_setup_port_option(here: Path):
+    r = _setup(here, "--yes", "--no-outlook", "--report-to", "vm@example.com", "--port", "8081", "--no-shortcuts",
+               "--no-autostart", "--no-start")
+    assert r.exit_code == 0, r.output
+    assert load_config(here / "config.yaml").web.port == 8081 and "127.0.0.1:8081" in r.output

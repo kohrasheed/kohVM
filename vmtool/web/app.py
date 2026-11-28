@@ -95,8 +95,9 @@ def create_app(cfg: Config) -> FastAPI:
 
     # --- auth ---------------------------------------------------------------
     @app.get("/healthz", response_class=PlainTextResponse)
-    def healthz() -> str:
-        return "ok"
+    def healthz() -> PlainTextResponse:
+        # The config file name lets `start` tell "this same setup is already running" from "some other copy".
+        return PlainTextResponse("ok", headers={"X-App": APP_NAME, "X-Config-Id": _config_id(cfg)})
 
     @app.get("/login", response_class=HTMLResponse)
     def login_form(request: Request, next: str = "/", s: Session = Depends(db)):
@@ -315,6 +316,13 @@ def create_app(cfg: Config) -> FastAPI:
 
 # ---------------------------------------------------------------------------
 # helpers
+
+
+def _config_id(cfg: Config) -> str:
+    """Short, non-revealing id of the data folder (hash), so two copies can be told apart."""
+    import hashlib
+
+    return hashlib.sha256(str(cfg.data_root).lower().encode()).hexdigest()[:12]
 
 
 def _safe_next(nxt: str) -> str:

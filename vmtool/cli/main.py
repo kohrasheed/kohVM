@@ -331,6 +331,28 @@ class _Stopped(Exception):
     pass
 
 
+def _port_busy_message(cfg: Config, url: str) -> str:
+    """Say who holds the dashboard port: this same setup, another vmtool, or another program."""
+    import urllib.request
+
+    from vmtool.web.app import _config_id
+
+    port = cfg.web.port
+    fix = f"close that window, or move this copy to another port with:  {APP_NAME} setup --port {port + 1}"
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url + "healthz", timeout=2) as r:
+            app_name, cid = r.headers.get("X-App"), r.headers.get("X-Config-Id")
+    except Exception:  # noqa: BLE001
+        app_name = cid = None
+    if app_name == APP_NAME and cid == _config_id(cfg):
+        return f"{APP_NAME} is already running with these settings (another window). Open {url}"
+    if app_name == APP_NAME:
+        return (f"Port {port} is used by a different {APP_NAME} copy (another data folder, e.g. the demo). "
+                f"Either {fix}")
+    return f"Port {port} is used by another program. Either {fix}"
+
+
 def _ask_bool(value: bool | None, question: str, default: bool, yes: bool) -> bool:
     if value is not None:
         return value
@@ -354,6 +376,7 @@ def setup(
     cc_team: Optional[bool] = typer.Option(None, "--cc-team/--no-cc-team", help="CC the VM team on group e-mails."),
     test_mode: Optional[bool] = typer.Option(None, "--test-mode/--live", help="Drafts only (test) or really send."),
     inbox: Optional[str] = typer.Option(None, help="Folder where master sheets are dropped."),
+    port: Optional[int] = typer.Option(None, help="Dashboard port (default 8080); use if 8080 is taken."),
     username: Optional[str] = typer.Option(None, help="Dashboard login to create."),
     password: Optional[str] = typer.Option(None, hidden=True),
     shortcuts: Optional[bool] = typer.Option(None, "--shortcuts/--no-shortcuts", help="Create desktop shortcuts."),
@@ -406,7 +429,7 @@ def setup(
                           default_inbox, yes) or None
 
     answers = sw.Answers(outlook=use_outlook, sending_account=account, shared_mailbox=shared, report_to=team_list,
-                         cc_team=cc, test_mode=test, inbox=inbox_ans)
+                         cc_team=cc, test_mode=test, inbox=inbox_ans, port=port)
     try:
         cfg = sw.write_config(cfg_path, answers)
     except Exception as e:  # noqa: BLE001
@@ -518,8 +541,7 @@ def start(ctx: typer.Context, open_browser: bool = typer.Option(False, "--open",
         uvicorn.run(create_app(cfg), host=cfg.web.host, port=cfg.web.port, log_level="warning", server_header=False)
     except SystemExit:
         stop.set()
-        typer.echo(f"The dashboard port {cfg.web.port} is in use: {APP_NAME} is probably already running. "
-                   f"Open {url}", err=True)
+        typer.echo(_port_busy_message(cfg, url), err=True)
         raise typer.Exit(EXIT_ALREADY_RUNNING)
     except KeyboardInterrupt:
         pass

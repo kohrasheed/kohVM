@@ -32,6 +32,7 @@ class Answers:
     cc_team: bool = True
     test_mode: bool = True
     inbox: str | None = None  # None = <data_root>/inbox
+    port: int | None = None  # dashboard port; None = keep current (default 8080)
 
 
 def write_config(path: Path, a: Answers) -> Config:
@@ -52,6 +53,8 @@ def write_config(path: Path, a: Answers) -> Config:
     mail["vm_team_alert"] = list(a.report_to)
     mail["cc"] = list(a.report_to) if a.cc_team else []
     raw.setdefault("watcher", {})["enabled"] = True
+    if a.port:
+        raw.setdefault("web", {})["port"] = int(a.port)
 
     cfg = Config.model_validate(raw)  # fail before writing anything invalid
     header = (f"# {APP_NAME} configuration, written by `{APP_NAME} setup`.\n"
@@ -85,8 +88,8 @@ def write_launcher(project_dir: Path, config_path: Path) -> Path:
         "timeout /t 30 /nobreak >nul\r\n"
         "goto loop\r\n"
         ":already\r\n"
-        f"echo {APP_NAME} is already running in another window.\r\n"
-        "timeout /t 10 >nul\r\n"
+        f"echo {APP_NAME} did not start - see the message above.\r\n"
+        "pause\r\n"
     )
     path = project_dir / LAUNCHER_NAME
     path.write_text(text, encoding="utf-8", newline="")
