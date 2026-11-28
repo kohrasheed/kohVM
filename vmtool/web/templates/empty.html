@@ -2,5 +2,10 @@
 {% block title %}Overview{% endblock %}
 {% block body %}
 <h1>Overview</h1>
-<section class="card narrow"><p>No completed cycle yet. <a href="/run">Run one now</a> or drop a master sheet in the inbox.</p></section>
+<section class="card narrow">
+  <p><b>No results yet.</b> Save the master sheet in this folder and it is processed automatically:</p>
+  <p><code>{{ cfg.inbox_dir }}</code></p>
+  {% if not cfg.watcher.enabled %}<p class="warn">Inbox watching is off. Run <code>{{ app_name }} setup</code> to turn it on.</p>{% endif %}
+  <p class="muted">Or upload it now with <a href="/run">Run now</a>.</p>
+</section>
 {% endblock %}

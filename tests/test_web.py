@@ -187,7 +187,8 @@ def test_empty_overview(tmp_path: Path):
     with make_session_factory(cfg)() as s:
         auth.create_user(s, "alice", PW)
     _login(c)
-    assert "No completed cycle yet" in c.get("/").text
+    page = c.get("/").text
+    assert "No results yet" in page and str(cfg.inbox_dir) in page
 
 
 def test_password_rules_and_hashing(tmp_path: Path):

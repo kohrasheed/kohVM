@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import logging.handlers
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -54,11 +55,21 @@ def main(
 ) -> None:
     try:
         cfg = load_config(config)
+    except FileNotFoundError as e:
+        if ctx.invoked_subcommand != "setup":
+            typer.echo(f"{e}\nRun `{APP_NAME} setup` first - it creates the config file.", err=True)
+            raise typer.Exit(EXIT_ERROR)
+        from vmtool.config import Config as _Config
+        from vmtool.config import _resolve_paths
+
+        target = Path(config or os.environ.get(CONFIG_ENV_VAR) or "config.yaml").resolve()
+        cfg = _resolve_paths(_Config(), target.parent)  # setup creates the file
     except Exception as e:  # noqa: BLE001
         typer.echo(f"config error: {e}", err=True)
         raise typer.Exit(EXIT_ERROR)
     _setup_logging(cfg, verbose)
     ctx.obj = cfg
+    ctx.meta["config_path"] = Path(config or os.environ.get(CONFIG_ENV_VAR) or "config.yaml").resolve()
 
 
 def _opts(force: bool, accept_anomaly: bool, group: list[str] | None, dry_run: bool | None = None) -> RunOptions:
@@ -314,6 +325,208 @@ def status(ctx: typer.Context, cycle: Optional[str] = typer.Option(None, "--cycl
 def show_config(ctx: typer.Context) -> None:
     """Print the effective configuration."""
     typer.echo(yaml.safe_dump(json.loads(ctx.obj.model_dump_json()), sort_keys=False))
+
+
+class _Stopped(Exception):
+    pass
+
+
+def _ask_bool(value: bool | None, question: str, default: bool, yes: bool) -> bool:
+    if value is not None:
+        return value
+    return default if yes else typer.confirm(question, default=default)
+
+
+def _ask_text(value: str | None, question: str, default: str, yes: bool) -> str:
+    if value is not None:
+        return value
+    return default if yes else typer.prompt(question, default=default, show_default=bool(default))
+
+
+@app.command()
+def setup(
+    ctx: typer.Context,
+    yes: bool = typer.Option(False, "--yes", help="Use the defaults for anything not given; ask nothing."),
+    outlook: Optional[bool] = typer.Option(None, "--outlook/--no-outlook", help="Send through classic Outlook."),
+    sending_account: Optional[str] = typer.Option(None, help="Outlook account that sends."),
+    shared_mailbox: Optional[str] = typer.Option(None, help="Shared mailbox to send from (optional)."),
+    report_to: Optional[str] = typer.Option(None, help="VM team address(es) for reports and alerts, comma-separated."),
+    cc_team: Optional[bool] = typer.Option(None, "--cc-team/--no-cc-team", help="CC the VM team on group e-mails."),
+    test_mode: Optional[bool] = typer.Option(None, "--test-mode/--live", help="Drafts only (test) or really send."),
+    inbox: Optional[str] = typer.Option(None, help="Folder where master sheets are dropped."),
+    username: Optional[str] = typer.Option(None, help="Dashboard login to create."),
+    password: Optional[str] = typer.Option(None, hidden=True),
+    shortcuts: Optional[bool] = typer.Option(None, "--shortcuts/--no-shortcuts", help="Create desktop shortcuts."),
+    autostart: Optional[bool] = typer.Option(None, "--autostart/--no-autostart", help="Start when you log on."),
+    start_now: Optional[bool] = typer.Option(None, "--start/--no-start", help="Start the tool when setup is done."),
+    desktop: Optional[Path] = typer.Option(None, hidden=True),
+    startup: Optional[Path] = typer.Option(None, hidden=True),
+) -> None:
+    """One-time setup: a few questions, then everything is configured. Run again to change answers."""
+    from vmtool import setup_wizard as sw
+    from vmtool.store.db import make_session_factory
+    from vmtool.web import auth
+
+    old: Config = ctx.obj
+    cfg_path: Path = ctx.meta["config_path"]
+    say = typer.echo
+    say(f"\n{APP_NAME} setup - answer a few questions (press Enter to keep the value in brackets).\n")
+
+    say("1. E-mail")
+    use_outlook = _ask_bool(outlook, "   Send e-mails through classic Outlook on this PC?", old.mail.provider == "outlook"
+                            or os.name == "nt", yes)
+    account = shared = None
+    if use_outlook:
+        accounts, why = sw.outlook_accounts() if sending_account is None and not yes else ([], None)
+        if accounts:
+            say("   Outlook accounts on this PC: " + ", ".join(accounts))
+        elif why:
+            say("   (Could not reach classic Outlook right now - that's fine, it is only needed when sending.)")
+        account = _ask_text(sending_account, "   Account that sends (blank = Outlook's default)",
+                            old.mail.sending_account or (accounts[0] if len(accounts) == 1 else ""), yes) or None
+        shared = _ask_text(shared_mailbox, "   Shared mailbox to send from (blank = none)",
+                           old.mail.send_on_behalf_of or "", yes) or None
+    team = _ask_text(report_to, "   VM team address(es) for run reports and alerts (comma-separated)",
+                     ", ".join(old.mail.vm_team_alert), yes)
+    team_list = [x.strip() for x in team.replace(";", ",").split(",") if x.strip()]
+    from vmtool.core.text import parse_emails
+
+    bad = [x for x in team_list if not parse_emails(x)[0]]
+    if bad:
+        say(f"   Not an e-mail address: {', '.join(bad)}", err=True)
+        raise typer.Exit(EXIT_ERROR)
+    cc = _ask_bool(cc_team, "   CC the VM team on every group e-mail?", bool(old.mail.cc) or not old.mail.vm_team_alert,
+                   yes) if team_list else False
+    test = _ask_bool(test_mode, "   Start in TEST mode (e-mails only created as drafts, nothing sent)?",
+                     old.mail.dry_run, yes)
+
+    say("\n2. Inbox folder")
+    default_inbox = str(old.paths.inbox or "")
+    inbox_ans = _ask_text(inbox, "   Folder where you will drop master sheets (blank = data\\inbox here)",
+                          default_inbox, yes) or None
+
+    answers = sw.Answers(outlook=use_outlook, sending_account=account, shared_mailbox=shared, report_to=team_list,
+                         cc_team=cc, test_mode=test, inbox=inbox_ans)
+    try:
+        cfg = sw.write_config(cfg_path, answers)
+    except Exception as e:  # noqa: BLE001
+        say(f"   Could not save the settings: {e}", err=True)
+        raise typer.Exit(EXIT_ERROR)
+    cfg.inbox_dir.mkdir(parents=True, exist_ok=True)
+    ctx.obj = cfg
+
+    say("\n3. Dashboard login")
+    with make_session_factory(cfg)() as s:
+        from sqlalchemy import func, select
+
+        from vmtool.store.models import User
+
+        n_users = s.scalar(select(func.count(User.id))) or 0
+        name = username
+        if name is None and not yes:
+            name = typer.prompt("   Username to create (blank = skip)", default="" if n_users else "admin",
+                                show_default=not n_users) or None
+        if name:
+            if s.scalars(select(User).where(User.username == name.strip().lower())).first():
+                say(f"   User {name} already exists - kept.")
+            else:
+                pw = password or typer.prompt("   Password (min 10 characters)", hide_input=True,
+                                              confirmation_prompt=True)
+                try:
+                    auth.create_user(s, name, pw)
+                    say(f"   Created user {name.strip().lower()}.")
+                except auth.UserError as e:
+                    say(f"   {e}. Create it later with: {APP_NAME} user add <name>", err=True)
+        elif not n_users:
+            say(f"   Skipped. Create one later with: {APP_NAME} user add <name>")
+
+    say("\n4. Shortcuts and auto-start")
+    project_dir = Path.cwd()
+    launcher = sw.write_launcher(project_dir, cfg_path)
+    made: list[Path] = []
+    if _ask_bool(shortcuts, "   Put shortcuts on the desktop (Dashboard, Inbox, Start)?", True, yes):
+        made = sw.make_shortcuts(desktop or sw.desktop_dir(), cfg, launcher)
+    auto = _ask_bool(autostart, "   Start automatically when you log on to Windows?", True, yes)
+    auto_path = sw.install_autostart(startup or sw.startup_dir(), launcher) if auto else None
+    if not auto:
+        sw.remove_autostart(startup or sw.startup_dir())
+
+    say(f"\nDone. Settings saved in {cfg_path}")
+    say(f"  Drop master sheets in:  {cfg.inbox_dir}")
+    say(f"  Dashboard:              {sw.dashboard_url(cfg)}")
+    say(f"  Mode:                   {'TEST (drafts only)' if test else 'LIVE (e-mails are sent)'}")
+    if made:
+        say("  Desktop shortcuts:      " + ", ".join(p.name for p in made))
+    say(f"  Auto-start at logon:    {'yes' if auto_path else 'no'}")
+    if test:
+        say(f"  When the drafts look right, run `{APP_NAME} setup` again and answer 'no' to TEST mode.")
+    if _ask_bool(start_now, "\nStart it now?", True, yes):
+        start(ctx, open_browser=True, banner=True)
+
+
+@app.command()
+def start(ctx: typer.Context, open_browser: bool = typer.Option(False, "--open", help="Open the dashboard in the browser."),
+          banner: bool = typer.Option(True, hidden=True)) -> None:
+    """Run everything: inbox watching, reply checks, reminders and the dashboard. Leave the window open."""
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from vmtool.scheduler.loop import Scheduler
+    from vmtool.setup_wizard import EXIT_ALREADY_RUNNING, dashboard_url
+    from vmtool.web.app import create_app
+
+    cfg: Config = ctx.obj
+    stop = threading.Event()
+    notes: list[str] = []
+
+    def sleeper(seconds: float) -> None:
+        if stop.wait(seconds):
+            raise _Stopped
+
+    def worker() -> None:
+        try:
+            Scheduler(cfg).run_forever(sleep=sleeper, echo=lambda line: None if line.startswith(f"{APP_NAME} watch:")
+                                       else typer.echo(line))
+        except _Stopped:
+            pass
+        except LockBusy:
+            notes.append("busy")
+            typer.echo("note: another window is already processing the inbox; this one only serves the dashboard",
+                       err=True)
+        except Exception as e:  # noqa: BLE001
+            typer.echo(f"background jobs stopped: {e} (see the log)", err=True)
+
+    url = dashboard_url(cfg)
+    if banner:
+        mode = "TEST - e-mails are only created as drafts" if cfg.mail.dry_run else "LIVE - e-mails are sent"
+        mail = (f"Outlook ({cfg.mail.sending_account or 'default account'})" if cfg.mail.provider == "outlook"
+                else f"test files in {cfg.data_root / 'outbox'}")
+        typer.echo(f"\n  {APP_NAME} is running.\n"
+                   f"  Dashboard:              {url}\n"
+                   f"  Drop master sheets in:  {cfg.inbox_dir}\n"
+                   f"  Mode:                   {mode}\n"
+                   f"  E-mail:                 {mail}\n"
+                   + ("" if cfg.watcher.enabled else "  NOTE: inbox watching is off (watcher.enabled: false)\n")
+                   + "\n  Keep this window open (you can minimise it). Close it or press Ctrl+C to stop.\n")
+    t = threading.Thread(target=worker, daemon=True, name=f"{APP_NAME}-jobs")
+    t.start()
+    if open_browser:
+        threading.Timer(1.5, webbrowser.open, [url]).start()
+    try:
+        uvicorn.run(create_app(cfg), host=cfg.web.host, port=cfg.web.port, log_level="warning", server_header=False)
+    except SystemExit:
+        stop.set()
+        typer.echo(f"The dashboard port {cfg.web.port} is in use: {APP_NAME} is probably already running. "
+                   f"Open {url}", err=True)
+        raise typer.Exit(EXIT_ALREADY_RUNNING)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        t.join(timeout=10)
+    typer.echo("stopped")
 
 
 @app.command()

@@ -43,7 +43,9 @@ def _new(group: str, n: int, **over) -> dict:
 
 
 def _run(cfg: Config, tmp_path: Path, rows: list[dict], name: str):
-    res = run_pipeline(synthetic.write_master(tmp_path / f"{name}.xlsx", rows), cfg, RunOptions(accept_anomaly=True))
+    # force: two sheets written from the same rows within one second are byte-identical (same hash).
+    res = run_pipeline(synthetic.write_master(tmp_path / f"{name}.xlsx", rows), cfg,
+                       RunOptions(accept_anomaly=True, force=True))
     assert res.exit_code == EXIT_OK, res.message
     return res
 

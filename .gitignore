@@ -11,3 +11,5 @@ wheels/
 /*.xlsx
 ~$*.xlsx
 .claude/settings.local.json
+config.yaml.bak
+start-vmtool.cmd

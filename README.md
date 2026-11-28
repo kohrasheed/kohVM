@@ -1,8 +1,52 @@
 # vmtool
 
-Splits the VM master findings sheet per support group, and later (phases 2–6) emails each group, tracks replies, sends reminders and shows dashboards. Runs fully offline.
+You save the weekly VM master sheet into a folder. vmtool then does the rest: it splits the sheet per support group, emails each group through Outlook, sends you a run report, watches for replies, sends reminders, and keeps a dashboard up to date. It runs fully offline.
+
+## Getting started
+
+### Once: set it up (about 5 minutes)
+
+1. Copy this folder to the Windows PC that has classic Outlook (with the `wheels` folder if that PC has no internet).
+2. Double-click **`setup.cmd`**. It installs the tool the first time, then asks a few questions:
+   - Send through Outlook? Which account?
+   - Where should run reports go?
+   - Test mode: drafts only, or real sending?
+   - Which folder will you drop sheets into?
+   - What login do you want for the dashboard?
+3. Say **yes** to desktop shortcuts and to starting automatically at logon.
+
+### Every week
+
+**Save the master sheet into the inbox folder.** Use the desktop shortcut *VM Inbox*. That's all.
+
+vmtool picks the sheet up within a minute, emails each group, and emails you the run report. Over the following days it watches for replies and sends reminders by itself.
+
+### When you want to check
+
+Open the desktop shortcut *VM Dashboard*. You'll see:
+- who has replied;
+- overdue findings;
+- each group's page;
+- a link to any owner guesses waiting for your approval. These are rows where the sheet had no owner or no valid address.
+
+### Good to know
+
+- **Leave the PC on and stay logged on.** A locked screen is fine. Outlook only lets vmtool send from your logged-on session.
+- **vmtool runs in a minimised window called `vmtool`.** Closing it stops vmtool. *Start VM tool* on the desktop starts it again.
+- **It starts in test mode**, so emails are only drafts. When the drafts look right, run `setup.cmd` again and answer **no** to test mode.
+- **A sheet that can't be processed** goes to the `rejected` folder next to the inbox, with a text file saying why. You also get an email alert.
+
+---
+
+# Reference
+
+Everything below is detail for setting up, troubleshooting or changing behaviour. You don't need it for daily use.
 
 `vmtool` is a working name. To rename it, change `APP_NAME` in `vmtool/__init__.py`, plus `name` and `[project.scripts]` in `pyproject.toml`.
+
+**Commands behind the shortcuts:**
+- `vmtool setup`: the questions above. Run it again to change your answers.
+- `vmtool start`: runs everything (inbox, replies, reminders, dashboard) in one window.
 
 ## Status: all six phases built
 
