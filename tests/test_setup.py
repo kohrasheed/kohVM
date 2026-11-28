@@ -89,6 +89,17 @@ def test_setup_interactive(here: Path):
     assert (here / "desk" / "VM Dashboard.url").exists() and not (here / "startup" / "vmtool.cmd").exists()
 
 
+def test_setup_offers_test_mode_without_classic_outlook(here: Path, monkeypatch):
+    monkeypatch.setattr("vmtool.setup_wizard.outlook_accounts", lambda: [])
+    r = _setup(here, "--yes", "--report-to", "vm@example.com", "--no-shortcuts", "--no-autostart", "--no-start")
+    assert r.exit_code == 0, r.output
+    assert "no mail account" in r.output
+    assert load_config(here / "config.yaml").mail.provider == "fake"
+    # An explicit --outlook is respected (e.g. Outlook will be set up later).
+    r = _setup(here, "--yes", "--outlook", "--no-shortcuts", "--no-autostart", "--no-start")
+    assert load_config(here / "config.yaml").mail.provider == "outlook"
+
+
 def test_setup_rejects_bad_address(here: Path):
     r = _setup(here, "--yes", "--no-outlook", "--report-to", "not-an-address", "--no-start")
     assert r.exit_code == 1 and "Not an e-mail address" in r.output
@@ -119,16 +130,21 @@ def test_start_runs_jobs_and_dashboard(here: Path, monkeypatch):
 
 
 def test_start_when_already_running(here: Path, monkeypatch):
-    _setup(here, "--yes", "--no-outlook", "--report-to", "vm@example.com", "--no-shortcuts", "--no-autostart",
-           "--no-start")
+    import socket
+
+    with socket.socket() as so:  # a port nothing listens on, so the probe finds "another program"
+        so.bind(("127.0.0.1", 0))
+        port = so.getsockname()[1]
+    _setup(here, "--yes", "--no-outlook", "--report-to", "vm@example.com", "--port", str(port), "--no-shortcuts",
+           "--no-autostart", "--no-start")
 
     def busy(*a, **kw):
         raise SystemExit(1)
 
     monkeypatch.setattr("uvicorn.run", busy)
     r = CliRunner().invoke(app, ["-c", str(here / "config.yaml"), "start"])
-    assert r.exit_code == 3 and "Port 8080 is used by another program" in r.output
-    assert "setup --port 8081" in r.output
+    assert r.exit_code == 3 and f"Port {port} is used by another program" in r.output
+    assert f"setup --port {port + 1}" in r.output
 
 
 def test_port_busy_message_tells_copies_apart(here: Path):

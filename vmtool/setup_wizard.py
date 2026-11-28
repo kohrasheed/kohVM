@@ -152,13 +152,11 @@ def startup_dir() -> Path:
     return Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
 
 
-def outlook_accounts() -> tuple[list[str], str | None]:
-    """SMTP addresses of the accounts in classic Outlook, or ([], reason) if Outlook cannot be reached."""
-    try:
-        from vmtool.mail.outlook import OutlookComProvider
+def outlook_accounts() -> list[str] | None:
+    """Mail accounts set up in classic Outlook (read from the registry - Outlook is not started).
 
-        ns = OutlookComProvider().ns
-        accs = ns.Accounts
-        return [str(accs.Item(i).SmtpAddress) for i in range(1, accs.Count + 1)], None
-    except Exception as e:  # noqa: BLE001 - any failure just means "not available now"
-        return [], str(e)
+    None = cannot tell (not Windows); [] = classic Outlook is not set up for mail on this PC.
+    """
+    from vmtool.mail.outlook import classic_outlook_accounts
+
+    return classic_outlook_accounts()

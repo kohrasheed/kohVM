@@ -209,6 +209,19 @@ def test_lock_busy(cfg: Config, sample_file: Path):
         assert run_pipeline(sample_file, cfg).exit_code == EXIT_BUSY
 
 
+def test_interrupted_cycle_is_recovered(cfg: Config, sample_file: Path):
+    from vmtool.store import repo as r
+
+    with make_session_factory(cfg)() as s:
+        s.add(Cycle(id="20260101-01", created_at=r.now(), status="running", source_filename="x.xlsx",
+                    file_hash="abc", dry_run=True, options={}, summary={}))
+        s.commit()
+    assert run_pipeline(sample_file, cfg).exit_code == EXIT_OK
+    with make_session_factory(cfg)() as s:
+        c = s.get(Cycle, "20260101-01")
+        assert c.status == "error" and "interrupted" in c.summary["errors"][0]
+
+
 def test_validate_writes_nothing(cfg: Config, messy_file: Path):
     res = validate_file(messy_file, cfg)
     assert res.exit_code == EXIT_OK and res.analysis.held

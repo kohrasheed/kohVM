@@ -180,6 +180,30 @@ def test_run_now_upload(env, tmp_path: Path):
     assert "Upload an .xlsx file" in bad.text
 
 
+def test_rerun_button_after_size_jump(tmp_path: Path, syn):
+    cfg = Config(paths=PathsConfig(data_root=tmp_path / "data"))
+    assert run_pipeline(synthetic.write_master(tmp_path / "small.xlsx", syn.rows[:60]), cfg).exit_code == EXIT_OK
+    big = synthetic.write_master(tmp_path / "big.xlsx", syn.rows)
+    stopped = run_pipeline(big, cfg, RunOptions(send=True))
+    assert stopped.report.hard_stop_code == "anomaly"
+    assert (cfg.cycles_dir / stopped.cycle_id / "input" / "big.xlsx").read_bytes() == big.read_bytes()
+    with make_session_factory(cfg)() as s:
+        auth.create_user(s, "alice", PW)
+    c = _client(cfg)
+    csrf = _login(c)
+    page = c.get(f"/cycles/{stopped.cycle_id}").text
+    assert "This change is expected - run it" in page and "Drafts only" in page
+    assert c.post(f"/cycles/{stopped.cycle_id}/rerun", data={}).status_code == 303  # no CSRF: back to login
+    r = c.post(f"/cycles/{stopped.cycle_id}/rerun", data={"csrf": csrf})
+    new_id = r.headers["location"].split("/")[2].split("?")[0]
+    assert new_id != stopped.cycle_id
+    with make_session_factory(cfg)() as s:
+        new = s.get(Cycle, new_id)
+        assert new.status == "completed" and new.dry_run and new.row_count == len(syn.rows)
+        assert any("[accepted]" in a for a in new.summary["anomalies"])
+    assert "This change is expected" not in c.get(f"/cycles/{stopped.cycle_id}").text  # done: no second run
+
+
 def test_empty_overview(tmp_path: Path):
     cfg = Config(paths=PathsConfig(data_root=tmp_path / "data"))
     c = _client(cfg)

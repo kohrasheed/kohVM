@@ -88,6 +88,43 @@ def test_stale_lock_is_taken_over(tmp_path: Path):
         assert "pid=" in p.read_text()
 
 
+def test_lock_of_dead_process_is_taken_over_at_once(tmp_path: Path):
+    import socket
+    import subprocess
+    import sys
+
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()  # a pid that has exited
+    lock = tmp_path / "x.lock"
+    lock.write_text(f"pid={p.pid} host={socket.gethostname()} since=now")
+    with run_lock(lock, stale_hours=6):  # fresh file, but its owner is gone
+        pass
+    lock.write_text(f"pid={p.pid} host=some-other-host since=now")
+    with pytest.raises(LockBusy):  # cannot check other hosts: wait for the age limit
+        with run_lock(lock, stale_hours=6):
+            pass
+
+
+def test_outlook_without_mail_account_fails_fast(monkeypatch):
+    from vmtool.mail import outlook
+    from vmtool.mail.base import MailError, OutgoingMessage
+
+    monkeypatch.setattr(outlook, "classic_outlook_accounts", lambda: [])
+    calls = []
+    real = outlook._default_dispatch
+
+    def counting():
+        calls.append(1)
+        return real()
+
+    p = outlook.OutlookComProvider(dispatch=counting)
+    msg = OutgoingMessage(to=["a@example.com"], subject="s", html_body="b")
+    for _ in range(3):
+        with pytest.raises(MailError, match="no mail account"):
+            p.create_draft(msg)
+    assert len(calls) == 1  # no relaunch per message
+
+
 def test_defaults_without_file(tmp_path: Path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("VMTOOL_CONFIG", raising=False)

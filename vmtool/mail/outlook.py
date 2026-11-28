@@ -22,12 +22,78 @@ PR_TRANSPORT_HEADERS = "http://schemas.microsoft.com/mapi/proptag/0x007D001F"
 PR_INTERNET_MESSAGE_ID = "http://schemas.microsoft.com/mapi/proptag/0x1035001F"
 
 
+NO_PROFILE = ("classic Outlook has no mail account on this PC, so it cannot send (starting it would only open its "
+              "first-run setup and wait). Set up classic Outlook with the sending account - the 'new Outlook' cannot "
+              "be automated - or run `vmtool setup` and choose test mode.")
+
+
+ACCOUNT_MANAGER = "9375CFF0413111d3B88A00104B2A6676"  # where classic Outlook lists a profile's accounts
+_MAIL_MARKERS = ("Email", "SMTP Email Address", "Identity Eid")
+
+
+def _subkeys(winreg: Any, key: Any) -> list[str]:
+    out, i = [], 0
+    while True:
+        try:
+            out.append(winreg.EnumKey(key, i))
+        except OSError:
+            return out
+        i += 1
+
+
+def _decode(v: Any) -> str:
+    if isinstance(v, bytes):
+        return v.decode("utf-16-le", errors="ignore").rstrip("\x00")
+    return str(v)
+
+
+def classic_outlook_accounts() -> list[str] | None:
+    """Mail accounts configured in classic Outlook for this user (any profile).
+
+    None if this is not Windows. An empty list means classic Outlook would open its first-run
+    setup instead of sending: a profile holding only the address book does not count.
+    """
+    try:
+        import winreg
+    except ImportError:
+        return None
+    found: list[str] = []
+    for ver in ("16.0", "15.0"):
+        base = rf"Software\Microsoft\Office\{ver}\Outlook\Profiles"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, base) as profiles:
+                for prof in _subkeys(winreg, profiles):
+                    try:
+                        with winreg.OpenKey(profiles, rf"{prof}\{ACCOUNT_MANAGER}") as mgr:
+                            for acc in _subkeys(winreg, mgr):
+                                with winreg.OpenKey(mgr, acc) as a:
+                                    values = {}
+                                    j = 0
+                                    while True:
+                                        try:
+                                            name, val, _ = winreg.EnumValue(a, j)
+                                        except OSError:
+                                            break
+                                        values[name] = val
+                                        j += 1
+                                label = _decode(values.get("Account Name", acc))
+                                if any(m in values for m in _MAIL_MARKERS) or "@" in label:
+                                    found.append(label)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return found
+
+
 def _default_dispatch() -> Any:
     try:
         import pythoncom  # type: ignore[import-not-found]
         import win32com.client  # type: ignore[import-not-found]
     except ImportError as e:  # Linux, or pywin32 missing
         raise MailError("Outlook provider needs Windows and pywin32 (pip install .[windows])") from e
+    if classic_outlook_accounts() == []:
+        raise MailError(NO_PROFILE)  # never launch Outlook into its setup wizard
     pythoncom.CoInitialize()
     try:
         return win32com.client.Dispatch("Outlook.Application")
@@ -68,14 +134,21 @@ class OutlookComProvider(MailProvider):
                  mailbox: str | None = None, max_items: int = 5000):
         self._dispatch = dispatch
         self._app: Any = None
+        self._failed: str | None = None  # connection failure: later calls fail at once, no relaunch
         self.account = account  # sending account SMTP (also where Sent Items are searched)
         self.mailbox = mailbox  # store display name to scan for replies (shared mailbox)
         self.max_items = max_items
 
     @property
     def app(self) -> Any:
+        if self._failed:
+            raise MailError(self._failed)
         if self._app is None:
-            self._app = self._dispatch()
+            try:
+                self._app = self._dispatch()
+            except MailError as e:
+                self._failed = str(e)
+                raise
         return self._app
 
     @property

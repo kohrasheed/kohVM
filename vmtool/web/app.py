@@ -190,9 +190,27 @@ def create_app(cfg: Config) -> FastAPI:
         groups = {g.key: g for g in s.scalars(select(SupportGroup))}
         d = cfg.cycles_dir / cid
         files = sorted(p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_file()) if d.is_dir() else []
+        from vmtool.core.pipeline import input_copy_path
+
+        can_rerun = (cyc.status == "hard_stop" and cyc.hard_stop_code == "anomaly"
+                     and input_copy_path(cfg, cid, cyc.source_filename).is_file()
+                     and repo.completed_cycle_with_hash(s, cyc.file_hash) is None)
         return page(request, "cycle.html", c, "cycles", cycle=cyc, summary=cyc.summary or {}, held=held,
-                    mismatches=mism, states=states, groups=groups, files=files,
+                    mismatches=mism, states=states, groups=groups, files=files, can_rerun=can_rerun,
                     messages=repo.messages_for_cycle(s, cid), msg=request.query_params.get("msg"))
+
+    @app.post("/cycles/{cid}/rerun")
+    def cycle_rerun(cid: str, csrf: str = Form(""), c: Ctx = Depends(ctx), s: Session = Depends(db)):
+        from vmtool.core.pipeline import rerun_accepting_anomaly
+
+        check_csrf(c, csrf)
+        repo.add_event(s, cid, "web_rerun_accept_anomaly", username=c.user.username)
+        s.commit()
+        res = rerun_accepting_anomaly(cfg, cid)
+        if res.cycle_id is None:
+            err = res.message if res.exit_code != EXIT_BUSY else "Another run is in progress. Try again shortly."
+            return RedirectResponse(f"/cycles/{cid}?msg={quote(err)}", status_code=303)
+        return RedirectResponse(f"/cycles/{res.cycle_id}?msg={quote(res.message)}", status_code=303)
 
     @app.get("/files/{cid}/{path:path}")
     def files(cid: str, path: str, c: Ctx = Depends(ctx)):

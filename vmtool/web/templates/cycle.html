@@ -6,7 +6,18 @@
 <h1>Cycle {{ cycle.id }} <span class="badge st-{{ cycle.status }}">{{ cycle.status }}</span></h1>
 {% if msg %}<p class="{{ 'error' if 'HARD STOP' in msg or 'error' in msg or 'failed' in msg else 'okmsg' }}">{{ msg }}</p>{% endif %}
 {% if cycle.hard_stop_code %}
-<div class="stop"><b>HARD STOP ({{ cycle.hard_stop_code }})</b>: {{ cycle.hard_stop_reason }}<br>Nothing was sent to support groups.</div>
+<div class="stop"><b>HARD STOP ({{ cycle.hard_stop_code }})</b>: {{ cycle.hard_stop_reason }}<br>Nothing was sent to support groups.
+  {% if can_rerun %}
+  <p>If this change in size is expected (for example a new scope or a first full export), run the same file again with the change accepted:</p>
+  <form method="post" action="/cycles/{{ cycle.id }}/rerun">
+    <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+    <button type="submit">This change is expected - run it</button>
+    <span class="muted small">{{ 'Drafts only (test mode).' if cycle.dry_run else 'E-mails will be sent.' }}</span>
+  </form>
+  {% elif cycle.hard_stop_code == 'anomaly' %}
+  <p class="muted small">Already run with the change accepted, or the file was not kept: upload it again with "Accept a large change" ticked.</p>
+  {% endif %}
+</div>
 {% endif %}
 
 <div class="grid">

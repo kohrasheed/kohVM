@@ -40,6 +40,24 @@ from vmtool.store.models import Finding as FindingRow
 from vmtool.store.models import SupportGroup as SupportGroupRow
 
 
+def input_copy_path(cfg: Config, cycle_id: str, name: str) -> Path:
+    """Where a hard-stopped run keeps its input so it can be re-run with the stop accepted."""
+    return cfg.cycles_dir / cycle_id / "input" / Path(name).name
+
+
+def rerun_accepting_anomaly(cfg: Config, cycle_id: str) -> RunResult:
+    """Re-run the input of an anomaly hard stop with the size jump accepted, in the same mail mode."""
+    with make_session_factory(cfg)() as s:
+        cyc = s.get(Cycle, cycle_id)
+        if cyc is None or cyc.status != "hard_stop" or cyc.hard_stop_code != errors.ANOMALY:
+            return RunResult(EXIT_ERROR, "refused", f"cycle {cycle_id} is not a size-change stop")
+        src = input_copy_path(cfg, cycle_id, cyc.source_filename)
+        dry, send = cyc.dry_run, bool((cyc.options or {}).get("send", True))
+    if not src.is_file():
+        return RunResult(EXIT_ERROR, "refused", f"the input of cycle {cycle_id} was not kept; upload it again")
+    return run_pipeline(src, cfg, RunOptions(accept_anomaly=True, send=send, dry_run=dry))
+
+
 def make_llm(cfg: Config):
     """The tier-3 client, or None when tier 3 is off or not configured."""
     if not (cfg.resolution.tier3_enabled and cfg.llm.enabled and cfg.llm.model):
@@ -237,6 +255,13 @@ def _run_locked(path: Path, cfg: Config, opts: RunOptions, dry_run: bool,
 
     Session = make_session_factory(cfg)
     with Session() as s:
+        # We hold the run lock, so any cycle still marked "running" belongs to a run that was killed.
+        for stale in s.scalars(select(Cycle).where(Cycle.status == "running")):
+            stale.status = "error"
+            stale.finished_at = repo.now()
+            stale.summary = {**(stale.summary or {}), "errors": ["interrupted: the run was stopped before it finished"]}
+            repo.add_event(s, stale.id, "run_interrupted", level="error")
+            log.warning("cycle %s was left running by a stopped run; marked as error", stale.id)
         cycle_id = repo.next_cycle_id(s)
         started = repo.now()
         options = {"force": opts.force, "accept_anomaly": opts.accept_anomaly, "groups": opts.groups, "send": opts.send}
@@ -278,6 +303,11 @@ def _run_locked(path: Path, cfg: Config, opts: RunOptions, dry_run: bool,
             status, code, msg = "hard_stop", EXIT_HARD_STOP, f"HARD STOP ({hs.code}): {hs.message}"
             repo.add_event(s, cycle_id, "hard_stop", level="error", code=hs.code, reason=hs.message)
             log.error("cycle %s hard stop %s: %s", cycle_id, hs.code, hs.message)
+            if data and hs.code == errors.ANOMALY:
+                # Keep the exact input so "this change is expected - run it" can re-run it from the web page.
+                keep = input_copy_path(cfg, cycle_id, path.name)
+                keep.parent.mkdir(parents=True, exist_ok=True)
+                keep.write_bytes(data)
         except RunError as e:
             s.rollback()
             report.status = "error"

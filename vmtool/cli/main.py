@@ -399,14 +399,20 @@ def setup(
     use_outlook = _ask_bool(outlook, "   Send e-mails through classic Outlook on this PC?", old.mail.provider == "outlook"
                             or os.name == "nt", yes)
     account = shared = None
+    accounts = sw.outlook_accounts() if use_outlook else None
+    if use_outlook and accounts == []:
+        say("   Classic Outlook has no mail account on this PC. The tool can only send through classic Outlook\n"
+            "   (the 'new Outlook' cannot be automated), so on this PC it would not be able to send.")
+        use_outlook = not _ask_bool(None if outlook is None else not outlook,
+                                    "   Use test mode instead (e-mails saved as files, nothing sent)?", True, yes)
+        if use_outlook:
+            say("   OK - set up classic Outlook with the sending account before the first run.")
     if use_outlook:
-        accounts, why = sw.outlook_accounts() if sending_account is None and not yes else ([], None)
         if accounts:
             say("   Outlook accounts on this PC: " + ", ".join(accounts))
-        elif why:
-            say("   (Could not reach classic Outlook right now - that's fine, it is only needed when sending.)")
         account = _ask_text(sending_account, "   Account that sends (blank = Outlook's default)",
-                            old.mail.sending_account or (accounts[0] if len(accounts) == 1 else ""), yes) or None
+                            old.mail.sending_account or (accounts[0] if accounts and len(accounts) == 1
+                                                         and "@" in accounts[0] else ""), yes) or None
         shared = _ask_text(shared_mailbox, "   Shared mailbox to send from (blank = none)",
                            old.mail.send_on_behalf_of or "", yes) or None
     team = _ask_text(report_to, "   VM team address(es) for run reports and alerts (comma-separated)",
