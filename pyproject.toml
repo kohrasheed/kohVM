@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vmtool"
-version = "0.6.0"
+version = "0.7.0"
 description = "Offline VM findings split / email / tracking platform"
 requires-python = ">=3.11"
 # Exact pins live in requirements.txt (offline wheel bundle). Ranges here only.

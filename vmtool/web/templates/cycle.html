@@ -6,7 +6,17 @@
 <h1>Cycle {{ cycle.id }} <span class="badge st-{{ cycle.status }}">{{ cycle.status }}</span></h1>
 {% if msg %}<p class="{{ 'error' if 'HARD STOP' in msg or 'error' in msg or 'failed' in msg else 'okmsg' }}">{{ msg }}</p>{% endif %}
 {% if cycle.hard_stop_code %}
-<div class="stop"><b>HARD STOP ({{ cycle.hard_stop_code }})</b>: {{ cycle.hard_stop_reason }}<br>Nothing was sent to support groups.
+{% set stop_titles = {
+  'anomaly': 'Stopped: big change in size',
+  'duplicate_file': 'Stopped: this file was already processed',
+  'unreadable': 'Stopped: the file could not be read',
+  'missing_columns': 'Stopped: columns are missing',
+  'too_many_held': 'Stopped: too many rows could not be routed',
+  'empty': 'Stopped: the sheet is empty'} %}
+<div class="stop">
+  <span class="stop-title">{{ stop_titles.get(cycle.hard_stop_code, 'Stopped') }}</span>
+  <span>{{ cycle.hard_stop_reason }}</span>
+  <span>Nothing was sent to support groups.</span>
   {% if can_rerun %}
   <p>If this change in size is expected (for example a new scope or a first full export), run the same file again with the change accepted:</p>
   <form method="post" action="/cycles/{{ cycle.id }}/rerun">

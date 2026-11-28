@@ -4,8 +4,8 @@
     {
       "name": "vmtool-web-demo",
       "runtimeExecutable": ".venv\\Scripts\\vmtool.exe",
-      "runtimeArgs": ["-c", ".demo\\config.yaml", "web", "--port", "8080"],
-      "port": 8080
+      "runtimeArgs": ["-c", ".demo\\config.yaml", "web", "--port", "8092"],
+      "port": 8092
     }
   ]
 }

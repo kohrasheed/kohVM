@@ -6,13 +6,14 @@
   <div>
     <h1>Overview</h1>
     <p class="muted">Cycle <a href="/cycles/{{ cycle.id }}">{{ cycle.id }}</a> ({{ cycle.status }}) · {{ cycle.source_filename }} · data as of {{ as_of }}</p>
-    <p class="small">Next master sheet: save it in <code>{{ cfg.inbox_dir }}</code>{% if not cfg.watcher.enabled %} <span class="warn">(inbox watching is off)</span>{% endif %}{% if pending_review %} · <a href="/review">{{ pending_review }} owner suggestion(s) waiting for you</a>{% endif %}</p>
+    <p class="attention">Next master sheet: save it in <code>{{ cfg.inbox_dir }}</code>{% if not cfg.watcher.enabled %} <span class="warn">(inbox watching is off)</span>{% endif %}{% if pending_review %} · <a href="/review">{{ pending_review }} owner suggestion(s) waiting for you</a>{% endif %}</p>
   </div>
   {{ cycle_picker(cycles, cycle, '/') }}
 </div>
 
 {{ tiles(m, diff, [('groups replied', replied ~ ' / ' ~ mailed, 'ok' if mailed and replied == mailed else ''),
-                   ('held rows', m.held, 'alert' if m.held else '')]) }}
+                   ('held rows', m.held, 'alert' if m.held else '')],
+          lead=[('waiting for you', pending_review, 'warn', '/review')] if pending_review else []) }}
 
 <section class="card">
   <h3>E-mail state</h3>

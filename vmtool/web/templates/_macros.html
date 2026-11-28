@@ -9,15 +9,20 @@
 </form>
 {% endmacro %}
 
-{% macro tiles(m, diff, extra=[]) %}
+{% macro tile_items(items) %}{% for item in items %}{% set label, value, cls = item[0], item[1], item[2] %}{% set href = item[3] if item|length > 3 else '' %}
+  {% if href %}<a class="tile {{ cls }}" href="{{ href }}"><b>{{ value }}</b><span>{{ label }}</span></a>
+  {% else %}<div class="tile {{ cls }}"><b>{{ value }}</b><span>{{ label }}</span></div>{% endif %}{% endfor %}{% endmacro %}
+
+{% macro tiles(m, diff, extra=[], lead=[]) %}
 <div class="tiles">
+  {{ tile_items(lead) }}
   <div class="tile"><b>{{ m.open }}</b><span>open findings</span></div>
   <div class="tile crit"><b>{{ m.by_severity.get('Critical', 0) }}</b><span>critical open</span></div>
   <div class="tile {{ 'alert' if m.overdue }}"><b>{{ m.overdue }}</b><span>overdue vs SLA</span></div>
   <div class="tile"><b>{{ m.no_ticket }}</b><span>without ticket</span></div>
   <div class="tile"><b>{{ diff.new }}</b><span>new this cycle</span></div>
   <div class="tile ok"><b>{{ diff.fixed }}</b><span>fixed since last</span></div>
-  {% for label, value, cls in extra %}<div class="tile {{ cls }}"><b>{{ value }}</b><span>{{ label }}</span></div>{% endfor %}
+  {{ tile_items(extra) }}
 </div>
 {% endmacro %}
 

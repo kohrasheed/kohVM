@@ -25,7 +25,7 @@
   </form>
   {% endif %}
 </header>
-{% if cfg.mail.dry_run %}<div class="banner">Dry-run mode: e-mail is only created as drafts.</div>{% endif %}
+{% if cfg.mail.dry_run %}<div class="banner"><b>Test mode.</b> E-mails are only created as drafts; nothing is sent.</div>{% endif %}
 <main>
 {% block body %}{% endblock %}
 </main>

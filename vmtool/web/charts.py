@@ -8,11 +8,15 @@ from html import escape
 from markupsafe import Markup
 
 SEVERITY_CLASS = {"critical": "c-crit", "high": "c-high", "medium": "c-med", "low": "c-low"}
+# E-mail states use the status colours, never the severity ones (design system: two vocabularies).
+STATE_CLASS = {"replied": "c-ok", "sent": "c-info", "reminded": "c-warn", "no reply (max reminders)": "c-danger",
+               "draft only": "c-neutral", "not mailed": "c-neutral"}
 PALETTE = ["c-p0", "c-p1", "c-p2", "c-p3", "c-p4", "c-p5"]
 
 
 def css_class(label: str, i: int) -> str:
-    return SEVERITY_CLASS.get(label.lower(), PALETTE[i % len(PALETTE)])
+    key = label.lower()
+    return SEVERITY_CLASS.get(key) or STATE_CLASS.get(key) or PALETTE[i % len(PALETTE)]
 
 
 def hbar(data: dict[str, int | float], width: int = 380, label_w: int = 120, row_h: int = 22,
