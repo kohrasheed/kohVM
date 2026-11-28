@@ -1,0 +1,133 @@
+# vmtool configuration. Copy to config.yaml and adjust.
+# Every key is optional; the values below are the defaults.
+# Relative paths are resolved against this file's folder.
+
+paths:
+  data_root: data          # inbox/, archive/, cycles/, logs/, database live here
+  inbox: null              # default <data_root>/inbox (may be a network share)
+
+database:
+  url: null                # default sqlite:///<data_root>/vmtool.db; PostgreSQL URL later
+
+columns:
+  # canonical key -> exact header text (trimmed). Override only what differs.
+  mapping:
+    "no": "#"
+    severity: "Severity (QDS)"
+    worst_qds: "Worst QDS"
+    n_critical: "Number of Critical (QDS 90-100)"
+    n_high: "Number of High (QDS 70-89)"
+    n_medium: "Number of Medium (QDS 40-69)"
+    n_low: "Number of Low (QDS 1-39)"
+    cvss: "CVSS (highest, reference only)"
+    software: "Vulnerable software / package"
+    installed_version: "Installed version(s)"
+    fixed_version: "Fixed version"
+    fix: "Fix / recommended update"
+    vuln_ids: "Vulnerability IDs (CVE / QID)"
+    status: "Status"
+    confirmed: "Confirmed or potential"
+    reported_by: "Reported by"
+    first_found: "First found"
+    last_found: "Last found"
+    exposure: "Exposure (External / Internal)"
+    asset: "Asset"
+    asset_type: "Asset type"
+    environment: "Environment"
+    ticket_ref: "Ticket ref (INC)"
+    ticket_state: "Ticket state"
+    support_group: "Support group"
+    owner: "Owner"
+    owner_mail: "Owner mail"
+    support_group_cmdb: "Support group (CMDB)"
+    support_group_mail: "Support group mail"   # optional column
+  # Keys that must be present (default: all except support_group_mail).
+  # required: [asset, software, status, severity, support_group, owner, owner_mail]
+
+data:
+  severities: [Critical, High, Medium, Low]       # also the sort order in group files
+  statuses: [New, In Progress, Resolved, Risk Accepted]
+  email_statuses: [New, In Progress]
+  group_column: support_group                     # or support_group_cmdb
+  identity_fields: [asset, software]              # finding identity across cycles
+
+validation:
+  anomaly_row_change_pct: 50     # hard stop if rows change more than this vs last cycle
+  anomaly_group_change_pct: 50
+  max_held_share_pct: 30         # hard stop if more than this share of rows is held
+
+sla:
+  days: {Critical: 7, High: 30, Medium: 60, Low: 90}   # from First found
+
+mail:
+  provider: fake                 # fake (writes .eml to <data_root>/outbox) | outlook (classic Outlook, Windows)
+  dry_run: true                  # true = drafts only. Real sending needs false here; the CLI cannot override it.
+  dispatch: inline               # inline = send during the run | agent = queue for `vmtool mail-agent`
+  sending_account: null          # Outlook account SMTP address to send from; null = Outlook default
+  send_on_behalf_of: null        # shared VM mailbox, if sending as / on behalf of it
+  cc: []                         # e.g. [vm-team@corp.example]
+  bcc: []
+  vm_team_alert: []              # hard-stop alerts and run reports go here
+  vm_team_name: Vulnerability Management team
+  subject_tag: VM                # subject tracking tag [VM-<cycle>-<GROUPCODE>]
+  subject_template: "{tracking} Vulnerability findings for {group}: {open} open, {critical} critical"
+  template_dir: null             # folder with your own group_email.html.j2 / vm_team_email.html.j2
+  priority_rows: 15              # external/production findings listed in the body
+  reply_within_working_days: 5
+  allowed_domains: []            # e.g. [corp.example]; other recipients are dropped and reported
+  test_redirect: null            # e.g. you@corp.example: every message goes only there (test sends)
+  attach_group_file: true
+
+# ---- used from phase 3 onward -------------------------------------------
+
+schedule:
+  working_days: [Sun, Mon, Tue, Wed, Thu]
+
+reminders:
+  after_working_days: 5          # working days since the last e-mail to the group
+  max_reminders: 2
+  escalation_cc: []              # added to CC from reminder number escalation_from_reminder
+  escalation_from_reminder: 2
+  attach_group_file: true
+  run_at: "09:00"                # `watch` sends due reminders once per working day from this time
+
+tracking:
+  scan_interval_minutes: 10      # scheduler interval (phase 5)
+  mailbox: null                  # Outlook store display name to scan (e.g. the shared VM mailbox)
+  ignore_senders: []             # never count mail from these as replies
+  ignore_vm_team: true           # also ignore sending account, cc, bcc and vm_team_alert
+  max_scan_items: 5000
+
+watcher:
+  enabled: false                 # inbox polling; `watch` still runs tracking/reminders when off
+  poll_seconds: 30               # loop tick
+  stable_seconds: 10             # file must stay unchanged this long before it is read
+  patterns: ["*.xlsx"]
+
+resolution:
+  tier2_enabled: true            # rules and history
+  tier3_enabled: false           # local LLM (also needs llm.enabled and llm.model)
+  threshold_high: 0.8
+  threshold_medium: 0.5
+  auto_apply_high: false         # false = approval mode: every inferred owner waits for review
+  history_cycles: 12
+  rule_min_support: 3            # approvals sharing an asset pattern before a rule is proposed
+  rule_min_precision: 0.9
+  examples_max: 8                # similar resolved assets given to the LLM
+  recent_decisions_max: 5        # recent approved/corrected cases given to the LLM
+
+llm:
+  enabled: false
+  base_url: http://127.0.0.1:8000/v1   # OpenAI-compatible local endpoint (vLLM / Ollama .../v1)
+  model: ""                      # e.g. the model name your vLLM/Ollama server exposes
+  api_key: null
+  timeout_seconds: 30
+  max_rows_per_run: 200
+  allow_hosts: []                # hosts allowed even if they do not resolve to a private address
+
+web:
+  host: 127.0.0.1
+  port: 8080
+
+run:
+  stale_lock_hours: 6

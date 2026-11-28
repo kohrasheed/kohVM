@@ -1,0 +1,23 @@
+{#- Run report / hard-stop alert to the VM team. -#}
+<html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1b1b1b">
+{% if hard_stop %}
+<p style="background:#fde2e1;border:1px solid #c00;padding:10px"><b>HARD STOP ({{ hard_stop.code }})</b>: {{ hard_stop.reason }}<br>
+Nothing was sent to support groups.</p>
+{% else %}
+<p>Run <b>{{ cycle_id }}</b> finished with status <b>{{ status }}</b>.</p>
+{% endif %}
+<table cellpadding="4" cellspacing="0" style="border-collapse:collapse;border:1px solid #bbb">
+{% for k, v in pairs %}<tr><td style="border:1px solid #bbb"><b>{{ k }}</b></td><td style="border:1px solid #bbb">{{ v }}</td></tr>
+{% endfor %}
+</table>
+{% if sends %}
+<p><b>Group e-mails</b></p>
+<table cellpadding="4" cellspacing="0" style="border-collapse:collapse;border:1px solid #bbb">
+<tr><th align="left">Group</th><th>Status</th><th align="left">Recipients</th><th align="left">Note</th></tr>
+{% for s in sends %}<tr><td style="border:1px solid #bbb">{{ s.group }}</td><td style="border:1px solid #bbb">{{ s.status }}</td>
+<td style="border:1px solid #bbb">{{ s.recipients }}</td><td style="border:1px solid #bbb">{{ s.note }}</td></tr>
+{% endfor %}
+</table>
+{% endif %}
+<p>The full report is attached.</p>
+</body></html>

@@ -1,0 +1,67 @@
+{% macro cycle_picker(cycles, current, action) %}
+<form method="get" action="{{ action }}" class="picker">
+  <label>Cycle
+    <select name="cycle">
+      {% for c in cycles %}<option value="{{ c.id }}" {{ 'selected' if c.id == current.id }}>{{ c.id }} ({{ c.status }})</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="secondary">Show</button>
+</form>
+{% endmacro %}
+
+{% macro tiles(m, diff, extra=[]) %}
+<div class="tiles">
+  <div class="tile"><b>{{ m.open }}</b><span>open findings</span></div>
+  <div class="tile crit"><b>{{ m.by_severity.get('Critical', 0) }}</b><span>critical open</span></div>
+  <div class="tile {{ 'alert' if m.overdue }}"><b>{{ m.overdue }}</b><span>overdue vs SLA</span></div>
+  <div class="tile"><b>{{ m.no_ticket }}</b><span>without ticket</span></div>
+  <div class="tile"><b>{{ diff.new }}</b><span>new this cycle</span></div>
+  <div class="tile ok"><b>{{ diff.fixed }}</b><span>fixed since last</span></div>
+  {% for label, value, cls in extra %}<div class="tile {{ cls }}"><b>{{ value }}</b><span>{{ label }}</span></div>{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro breakdown(m, diff) %}
+<div class="grid">
+  <section class="card"><h3>Open by severity</h3>{{ hbar(m.by_severity, title='severity') }}</section>
+  <section class="card"><h3>Status (all findings)</h3>{{ hbar(m.by_status, title='status') }}</section>
+  <section class="card"><h3>Exposure (open)</h3>{{ hbar(m.exposure, title='exposure') }}</section>
+  <section class="card"><h3>Environment (open)</h3>{{ hbar(m.by_environment, title='environment') }}</section>
+  <section class="card"><h3>Ticket state (open)</h3>{{ hbar(m.ticket_states, title='ticket state') }}</section>
+  <section class="card">
+    <h3>Vulnerability counts (open findings)</h3>
+    <table class="kv">
+      {% for k, v in m.n_totals.items() %}<tr><th><i class="sw {{ sev_class(k, 0) }}"></i>Number of {{ k }}</th><td>{{ v }}</td></tr>{% endfor %}
+    </table>
+  </section>
+  <section class="card">
+    <h3>Age (open, from First found)</h3>
+    <table class="kv">
+      <tr><th>Oldest</th><td>{{ m.oldest_days if m.oldest_days is not none else '-' }} days</td></tr>
+      <tr><th>Average</th><td>{{ m.avg_days if m.avg_days is not none else '-' }} days</td></tr>
+      <tr><th>Overdue vs SLA</th><td>{{ m.overdue }}</td></tr>
+      {% for k, v in m.overdue_by_severity.items() %}<tr><th class="sub">{{ k }} (SLA {{ cfg.sla.days.get(k, '-') }}d)</th><td>{{ v }}</td></tr>{% endfor %}
+    </table>
+  </section>
+  <section class="card">
+    <h3>Cycle over cycle</h3>
+    <table class="kv">
+      <tr><th>Compared with</th><td>{{ diff.previous_cycle or 'first cycle' }}</td></tr>
+      <tr><th>New</th><td>{{ diff.new }}</td></tr>
+      <tr><th>Carried over</th><td>{{ diff.carried_over }}</td></tr>
+      <tr><th>Fixed</th><td>{{ diff.fixed }}</td></tr>
+    </table>
+  </section>
+  <section class="card">
+    <h3>Owner resolution</h3>
+    <table class="kv">
+      {% for k, v in m.by_tier.items() %}<tr><th>{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}
+      <tr><th>Inferred</th><td>{{ m.inferred }}</td></tr>
+    </table>
+  </section>
+</div>
+{% endmacro %}
+
+{% macro state_badge(st) %}
+{% if st %}<span class="badge s-{{ st.state.split(' ')[0] }}">{{ st.state }}</span>{% else %}<span class="badge">-</span>{% endif %}
+{% endmacro %}

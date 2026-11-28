@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Cycles{% endblock %}
+{% block body %}
+<h1>Cycles</h1>
+<section class="card">
+  <table class="data">
+    <thead><tr><th>Cycle</th><th>Status</th><th>Started</th><th>File</th><th class="n">Rows</th><th class="n">Held</th>
+      <th class="n">Groups</th><th class="n">To e-mail</th><th>Mail</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for c in cycles %}
+      <tr>
+        <td><a href="/cycles/{{ c.id }}">{{ c.id }}</a></td>
+        <td><span class="badge st-{{ c.status }}">{{ c.status }}</span></td>
+        <td>{{ c.created_at|dt }}</td>
+        <td>{{ c.source_filename }}</td>
+        <td class="n">{{ c.row_count if c.row_count is not none else '' }}</td>
+        <td class="n">{{ c.held_count if c.held_count is not none else '' }}</td>
+        <td class="n">{{ c.group_count if c.group_count is not none else '' }}</td>
+        <td class="n">{{ c.emailable_count if c.emailable_count is not none else '' }}</td>
+        <td class="small">{{ (c.summary or {}).get('send', '') }}</td>
+        <td class="small">{{ c.hard_stop_reason or ((c.summary or {}).get('errors') or [])|join('; ') }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="10" class="muted">No cycles yet. <a href="/run">Run one now</a>.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

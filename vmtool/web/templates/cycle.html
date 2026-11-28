@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "_macros.html" import state_badge %}
+{% block title %}Cycle {{ cycle.id }}{% endblock %}
+{% block body %}
+<p class="crumbs"><a href="/cycles">Cycles</a> /</p>
+<h1>Cycle {{ cycle.id }} <span class="badge st-{{ cycle.status }}">{{ cycle.status }}</span></h1>
+{% if msg %}<p class="{{ 'error' if 'HARD STOP' in msg or 'error' in msg or 'failed' in msg else 'okmsg' }}">{{ msg }}</p>{% endif %}
+{% if cycle.hard_stop_code %}
+<div class="stop"><b>HARD STOP ({{ cycle.hard_stop_code }})</b>: {{ cycle.hard_stop_reason }}<br>Nothing was sent to support groups.</div>
+{% endif %}
+
+<div class="grid">
+<section class="card">
+  <h3>Run</h3>
+  <table class="kv">
+    <tr><th>File</th><td>{{ cycle.source_filename }}</td></tr>
+    <tr><th>SHA-256</th><td><code class="small">{{ cycle.file_hash }}</code></td></tr>
+    <tr><th>Started</th><td>{{ cycle.created_at|dt }}</td></tr>
+    <tr><th>Finished</th><td>{{ cycle.finished_at|dt }}</td></tr>
+    <tr><th>Dry run</th><td>{{ 'yes' if cycle.dry_run else 'no' }}</td></tr>
+    <tr><th>E-mail</th><td>{{ summary.get('send', '') }}</td></tr>
+    {% for e in summary.get('errors') or [] %}<tr><th>Error</th><td class="error">{{ e }}</td></tr>{% endfor %}
+    {% for a in summary.get('anomalies') or [] %}<tr><th>Anomaly</th><td>{{ a }}</td></tr>{% endfor %}
+  </table>
+</section>
+<section class="card">
+  <h3>Totals</h3>
+  <table class="kv">
+    <tr><th>Rows read</th><td>{{ summary.get('rows_read', '-') }}</td></tr>
+    <tr><th>Duplicates dropped</th><td>{{ summary.get('duplicates_dropped', '-') }}</td></tr>
+    <tr><th>Held rows</th><td>{{ summary.get('held', '-') }}</td></tr>
+    <tr><th>Rows to e-mail</th><td>{{ summary.get('emailable', '-') }}</td></tr>
+    <tr><th>Group-column mismatches</th><td>{{ mismatches|length }}</td></tr>
+    <tr><th>Data warnings</th><td>{{ summary.get('warnings', '-') }}</td></tr>
+    {% for a, b in summary.get('name_variants') or [] %}<tr><th>Possible name variant</th><td>{{ a }} / {{ b }}</td></tr>{% endfor %}
+    {% set d = summary.get('diff') %}{% if d %}
+    <tr><th>New / carried / fixed</th><td>{{ d.new }} / {{ d.carried_over }} / {{ d.fixed }}{% if d.previous_cycle %} vs {{ d.previous_cycle }}{% endif %}</td></tr>{% endif %}
+  </table>
+</section>
+<section class="card">
+  <h3>Files</h3>
+  <ul class="files">
+    {% for f in files %}<li><a href="/files/{{ cycle.id }}/{{ f }}">{{ f }}</a></li>{% else %}<li class="muted">None.</li>{% endfor %}
+  </ul>
+</section>
+</div>
+
+{% if states %}
+<section class="card">
+  <h3>Groups</h3>
+  <table class="data">
+    <thead><tr><th>Group</th><th>Code</th><th>State</th><th>Sent</th><th>Replied</th><th class="n">Reminders</th><th>Bounced</th></tr></thead>
+    <tbody>
+    {% for st in states %}
+      <tr><td><a href="/groups/{{ st.code }}?cycle={{ cycle.id }}">{{ st.group }}</a></td><td><code>{{ st.code }}</code></td>
+        <td>{{ state_badge(st) }}</td><td>{{ st.sent_at|dt }}</td><td>{{ st.replied_at|dt }}</td>
+        <td class="n">{{ st.reminders_sent }}</td><td class="small">{{ st.bounced|join(', ') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if messages %}
+<section class="card">
+  <h3>Messages ({{ messages|length }})</h3>
+  <table class="data small">
+    <thead><tr><th>Created</th><th>Kind</th><th>Status</th><th>Tracking ID</th><th>To</th><th>Error</th></tr></thead>
+    <tbody>
+    {% for m in messages %}<tr><td>{{ m.created_at|dt }}</td><td>{{ m.kind }}{% if m.reminder_no %} {{ m.reminder_no }}{% endif %}</td>
+      <td>{{ m.status }}{% if m.dry_run %} (dry run){% endif %}{% if m.forced %} forced{% endif %}</td>
+      <td><code>{{ m.tracking_id }}</code></td><td>{{ m.to_addrs|join(', ') }}</td><td class="error">{{ m.error or '' }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card">
+  <h3>Held rows ({{ held|length }})</h3>
+  {% if held %}
+  <table class="data small">
+    <thead><tr><th class="n">Row</th><th>Asset</th><th>Software</th><th>Status</th><th>Support group</th><th>Owner</th><th>Owner mail</th><th>Reason</th></tr></thead>
+    <tbody>
+    {% for f in held %}<tr><td class="n">{{ f.row_number }}</td><td>{{ f.asset }}</td><td>{{ f.software }}</td><td>{{ f.status }}</td>
+      <td>{{ f.group_name or '' }}</td><td>{{ f.owner or '' }}</td><td>{{ f.owner_mail or '' }}</td><td>{{ f.held_reason }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">None.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h3>Group-column mismatches ({{ mismatches|length }})</h3>
+  {% if mismatches %}
+  <table class="data small">
+    <thead><tr><th class="n">Row</th><th>Asset</th><th>Support group</th><th>Support group (CMDB)</th></tr></thead>
+    <tbody>
+    {% for f in mismatches %}<tr><td class="n">{{ f.row_number }}</td><td>{{ f.asset }}</td><td>{{ f.data.support_group }}</td><td>{{ f.data.support_group_cmdb }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">None.</p>{% endif %}
+</section>
+{% endblock %}

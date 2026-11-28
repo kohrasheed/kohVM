@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vmtool"
+version = "0.6.0"
+description = "Offline VM findings split / email / tracking platform"
+requires-python = ">=3.11"
+# Exact pins live in requirements.txt (offline wheel bundle). Ranges here only.
+dependencies = [
+    "openpyxl>=3.1,<4",
+    "SQLAlchemy>=2.0,<3",
+    "typer>=0.12",
+    "pydantic>=2.6,<3",
+    "PyYAML>=6",
+    "Jinja2>=3.1,<4",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+windows = ["pywin32>=306; sys_platform == 'win32'"]
+
+[project.scripts]
+vmtool = "vmtool.cli.main:app"
+
+[tool.setuptools.packages.find]
+include = ["vmtool*"]
+
+[tool.setuptools.package-data]
+vmtool = ["templates/*.j2", "web/templates/*.html", "web/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:logging"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]

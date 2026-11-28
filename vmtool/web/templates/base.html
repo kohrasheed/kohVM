@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · {{ app_name }}</title>
+<link rel="stylesheet" href="/static/app.css?v={{ version }}">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">{{ app_name }}</a>
+  {% if ctx %}
+  <nav>
+    <a href="/" class="{{ 'on' if nav == 'overview' }}">Overview</a>
+    <a href="/cycles" class="{{ 'on' if nav == 'cycles' }}">Cycles</a>
+    <a href="/run" class="{{ 'on' if nav == 'run' }}">Run now</a>
+    <a href="/review" class="{{ 'on' if nav == 'review' }}">Review</a>
+    <a href="/settings" class="{{ 'on' if nav == 'settings' }}">Settings</a>
+  </nav>
+  <form method="post" action="/logout" class="logout">
+    <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+    <span class="muted">{{ ctx.user.username }}</span>
+    <button type="submit" class="link">Log out</button>
+  </form>
+  {% endif %}
+</header>
+{% if cfg.mail.dry_run %}<div class="banner">Dry-run mode: e-mail is only created as drafts.</div>{% endif %}
+<main>
+{% block body %}{% endblock %}
+</main>
+<footer class="muted">{{ app_name }} {{ version }} · offline</footer>
+</body>
+</html>

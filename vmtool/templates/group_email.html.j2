@@ -1,0 +1,57 @@
+{#- Group e-mail. Override by copying to mail.template_dir. Outlook-friendly: tables + inline styles. -#}
+<html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1b1b1b">
+{% if redirect_note %}
+<p style="background:#fff4ce;border:1px solid #c8a600;padding:8px">
+<b>TEST SEND.</b> This message was redirected. Intended recipients: {{ redirect_note }}</p>
+{% endif %}
+<p>Hello {{ group }},</p>
+
+<p>The {{ vm_team_name }} has identified <b>{{ open_count }}</b> open vulnerability finding{{ "s" if open_count != 1 }}
+on assets assigned to your group (cycle {{ cycle_id }}, data as of {{ as_of }}). The full list is attached
+as <b>{{ file_name }}</b>.</p>
+
+<table cellpadding="6" cellspacing="0" style="border-collapse:collapse;border:1px solid #bbb">
+<tr style="background:#1f3864;color:#fff"><th align="left">Severity</th><th>Findings</th><th>SLA (days)</th><th>Overdue</th></tr>
+{% for s in severities %}
+<tr><td style="border:1px solid #bbb">{{ s.name }}</td>
+<td align="center" style="border:1px solid #bbb">{{ s.count }}</td>
+<td align="center" style="border:1px solid #bbb">{{ s.sla if s.sla is not none else "-" }}</td>
+<td align="center" style="border:1px solid #bbb;{% if s.overdue %}color:#b00020;font-weight:bold{% endif %}">{{ s.overdue }}</td></tr>
+{% endfor %}
+</table>
+
+<ul>
+<li><b>{{ overdue_count }}</b> past their SLA (measured from First found)</li>
+<li><b>{{ external_count }}</b> on externally exposed assets, <b>{{ production_count }}</b> in Production</li>
+<li><b>{{ no_ticket_count }}</b> without a ticket reference</li>
+</ul>
+
+{% if priority %}
+<p><b>Address first: external and production findings</b>{% if priority_more %} (top {{ priority|length }} of {{ priority|length + priority_more }}){% endif %}</p>
+<table cellpadding="5" cellspacing="0" style="border-collapse:collapse;border:1px solid #bbb;font-size:13px">
+<tr style="background:#1f3864;color:#fff"><th align="left">Asset</th><th align="left">Software</th><th>Severity</th><th>QDS</th>
+<th>Exposure</th><th>Environment</th><th>Age (days)</th><th>Ticket</th></tr>
+{% for r in priority %}
+<tr{% if r.overdue %} style="background:#fde2e1"{% endif %}>
+<td style="border:1px solid #bbb">{{ r.asset }}</td><td style="border:1px solid #bbb">{{ r.software }}</td>
+<td align="center" style="border:1px solid #bbb">{{ r.severity }}</td><td align="center" style="border:1px solid #bbb">{{ r.qds }}</td>
+<td align="center" style="border:1px solid #bbb">{{ r.exposure }}</td><td align="center" style="border:1px solid #bbb">{{ r.environment }}</td>
+<td align="center" style="border:1px solid #bbb">{{ r.age }}{% if r.overdue %} (overdue){% endif %}</td>
+<td align="center" style="border:1px solid #bbb">{{ r.ticket or "none" }}</td></tr>
+{% endfor %}
+</table>
+{% endif %}
+
+<p><b>What we need from you</b></p>
+<ol>
+<li>Review the attached findings and apply the listed fix or update, starting with overdue, external and production items.</li>
+<li>Raise or update a ticket for findings without one.</li>
+<li>If a finding is not yours, or you plan to accept the risk, tell us which and why.</li>
+</ol>
+
+<p><b>How to respond:</b> reply to this e-mail within {{ reply_within }} working days, keeping
+<b>{{ tracking }}</b> in the subject line. A short confirmation that you have received it and are working on it is enough.</p>
+
+<p>Regards,<br>{{ vm_team_name }}</p>
+<p style="color:#777;font-size:11px">Reference {{ tracking }}. Generated automatically.</p>
+</body></html>

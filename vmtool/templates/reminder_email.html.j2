@@ -1,0 +1,16 @@
+{#- Reminder, sent as a reply in the original thread. Same variables as group_email plus reminder_no,
+    max_reminders, first_sent, working_days. -#}
+<html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1b1b1b">
+{% if redirect_note %}
+<p style="background:#fff4ce;border:1px solid #c8a600;padding:8px">
+<b>TEST SEND.</b> This message was redirected. Intended recipients: {{ redirect_note }}</p>
+{% endif %}
+<p>Hello {{ group }},</p>
+<p><b>Reminder {{ reminder_no }} of {{ max_reminders }}:</b> we have not yet received a reply to our e-mail of
+{{ first_sent }} about <b>{{ open_count }}</b> open vulnerability finding{{ "s" if open_count != 1 }} on your assets
+({{ overdue_count }} past SLA, {{ external_count }} externally exposed).</p>
+<p>Please reply to this e-mail, keeping <b>{{ tracking }}</b> in the subject, to confirm you are working on them,
+or tell us if they belong to another group.{% if file_name %} The findings are attached again as <b>{{ file_name }}</b>.{% endif %}</p>
+<p>Regards,<br>{{ vm_team_name }}</p>
+<p style="color:#777;font-size:11px">Reference {{ tracking }}. Generated automatically.</p>
+</body></html>

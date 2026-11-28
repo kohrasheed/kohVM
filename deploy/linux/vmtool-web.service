@@ -1,0 +1,18 @@
+# Web UI on the DGX. Bind to 127.0.0.1 and put a TLS reverse proxy in front for LAN access
+# (then set web.cookie_secure: true).
+[Unit]
+Description=vmtool web UI
+After=network-online.target
+
+[Service]
+Type=simple
+User=vmtool
+WorkingDirectory=/opt/vmtool
+ExecStart=/opt/vmtool/.venv/bin/vmtool -c /opt/vmtool/config.yaml web
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

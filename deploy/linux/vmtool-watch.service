@@ -1,0 +1,26 @@
+# Split deployment, DGX side: watcher + scheduled tracking/reminders.
+# With core on Linux, set in config.yaml:
+#   mail.dispatch: agent       (messages are queued; the Windows PC sends them)
+#   database.url: postgresql+psycopg://...   (shared with the mail agent on the PC)
+# The Outlook PC then runs `vmtool -c config.yaml mail-agent` (see README).
+# Note: reply tracking needs the Outlook mailbox, so in the split shape run `track`/`remind`
+# scans from the PC side as well, or keep watch on the PC until a non-Outlook provider exists.
+#
+# Install: copy to /etc/systemd/system/, adjust paths/user, then
+#   systemctl daemon-reload && systemctl enable --now vmtool-watch
+[Unit]
+Description=vmtool inbox watcher and scheduler
+After=network-online.target
+
+[Service]
+Type=simple
+User=vmtool
+WorkingDirectory=/opt/vmtool
+ExecStart=/opt/vmtool/.venv/bin/vmtool -c /opt/vmtool/config.yaml watch
+Restart=always
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

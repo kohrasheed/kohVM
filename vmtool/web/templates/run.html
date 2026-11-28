@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Run now{% endblock %}
+{% block body %}
+<h1>Run now</h1>
+<section class="card narrow">
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form method="post" action="/run" enctype="multipart/form-data" class="stack">
+    <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+    <label>Master sheet (.xlsx) <input type="file" name="file" accept=".xlsx" required></label>
+    <fieldset>
+      <legend>What to do</legend>
+      <label class="inline"><input type="radio" name="mode" value="run" checked> Full run: split, e-mail groups, report to the VM team</label>
+      <label class="inline"><input type="radio" name="mode" value="split"> Split only (no e-mail)</label>
+    </fieldset>
+    <fieldset>
+      <legend>E-mail</legend>
+      {% if cfg.mail.dry_run %}
+      <p class="muted">Dry run: drafts only. Real sending is switched off in the config file (<code>mail.dry_run</code>).</p>
+      {% else %}
+      <label class="inline"><input type="checkbox" name="real_send" value="1"> Send for real (unticked = drafts only)</label>
+      {% if cfg.mail.test_redirect %}<p class="warn">Test redirect is on: every message goes to {{ cfg.mail.test_redirect }}.</p>{% endif %}
+      {% endif %}
+    </fieldset>
+    <fieldset>
+      <legend>Overrides</legend>
+      <label class="inline"><input type="checkbox" name="force" value="1"> Process even if this exact file was processed before</label>
+      <label class="inline"><input type="checkbox" name="accept_anomaly" value="1"> Accept a large change in row or group count</label>
+    </fieldset>
+    <button type="submit">Run</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<h1>Settings</h1>
+<p class="muted">Read-only view of the effective configuration. Change it in the config file and restart.</p>
+<section class="card">
+  <h3>Scheduler (<code>{{ app_name }} watch</code>)</h3>
+  {% if not sched %}
+  <p class="warn">The scheduler has not run yet. Start <code>{{ app_name }} watch</code> on the server.</p>
+  {% else %}
+  <table class="kv">
+    <tr><th>Status</th><td>{% if stale %}<span class="badge s-no">not running (last heartbeat {{ sched.heartbeat }})</span>{% else %}<span class="badge s-replied">running</span>{% endif %}</td></tr>
+    <tr><th>Heartbeat</th><td>{{ sched.heartbeat }} · {{ sched.host }} pid {{ sched.pid }}</td></tr>
+    <tr><th>Inbox watcher</th><td>{{ 'on' if cfg.watcher.enabled else 'off' }} · {{ cfg.inbox_dir }} · last poll {{ sched.last_poll or '-' }}</td></tr>
+    {% if sched.last_file %}<tr><th>Last file</th><td>{{ sched.last_file.at }} {{ sched.last_file.file }}: {{ sched.last_file.action }}{% if sched.last_file.cycle %} (cycle <a href="/cycles/{{ sched.last_file.cycle }}">{{ sched.last_file.cycle }}</a>){% endif %} {{ sched.last_file.detail }}</td></tr>{% endif %}
+    <tr><th>Last reply scan</th><td>{{ sched.last_track or '-' }} {{ sched.last_track_new or '' }}</td></tr>
+    <tr><th>Last reminders</th><td>{% if sched.last_remind %}{{ sched.last_remind.at }}: {{ sched.last_remind.queued }} queued, {{ sched.last_remind.failed }} failed{% else %}-{% endif %}</td></tr>
+    {% if sched.last_error %}<tr><th>Last error</th><td class="error">{{ sched.last_error.at }} {{ sched.last_error.where }}: {{ sched.last_error.error }}</td></tr>{% endif %}
+  </table>
+  {% endif %}
+</section>
+<div class="grid">
+<section class="card wide">
+  <h3>Configuration</h3>
+  <pre class="config">{{ config_text }}</pre>
+</section>
+<section class="card">
+  <h3>Users</h3>
+  <table class="data small">
+    <thead><tr><th>User</th><th>Role</th><th>Active</th><th>Last login</th></tr></thead>
+    <tbody>
+    {% for u in users %}<tr><td>{{ u.username }}</td><td>{{ 'admin' if u.is_admin else 'read-only' }}</td>
+      <td>{{ 'yes' if u.active else 'no' }}</td><td>{{ u.last_login|dt }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">Manage users on the server: <code>{{ app_name }} user add | passwd | disable | list</code></p>
+</section>
+</div>
+{% endblock %}

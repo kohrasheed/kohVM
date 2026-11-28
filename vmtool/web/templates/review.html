@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Review{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <h1>Owner review queue</h1>
+    <p class="muted">Inferred owners and group-name aliases wait here.
+      {% if cfg.resolution.auto_apply_high %}High-confidence suggestions are applied automatically and flagged "inferred".
+      {% else %}Approval mode: nothing inferred is used until you approve it (approved mappings apply directly next time).{% endif %}
+      Low confidence is always held.</p>
+  </div>
+  <form method="get" action="/review" class="picker">
+    <label>Cycle
+      <select name="cycle"><option value="">all</option>
+        {% for c in cycles %}<option value="{{ c.id }}" {{ 'selected' if c.id == cycle }}>{{ c.id }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="secondary">Show</button>
+  </form>
+</div>
+{% if msg %}<p class="okmsg">{{ msg }}</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<datalist id="groups">{% for g in groups %}<option value="{{ g }}">{% endfor %}</datalist>
+<datalist id="owners">{% for o in owners %}<option value="{{ o }}">{% endfor %}</datalist>
+
+<section class="card">
+  <h3>Waiting for review ({{ items|length }})</h3>
+  {% if not items %}<p class="muted">Nothing waiting.</p>{% endif %}
+  {% for sg in items %}
+  <div class="sugg lvl-{{ sg.level }}">
+    <div class="sugg-head">
+      <span class="badge lvl-{{ sg.level }}">{{ sg.level }} {{ '%.2f'|format(sg.confidence) }}</span>
+      <b>#{{ sg.id }}</b>
+      <span class="muted">cycle <a href="/cycles/{{ sg.cycle_id }}">{{ sg.cycle_id }}</a>{% if sg.row_number %} · row {{ sg.row_number }}{% endif %}
+        · tier {{ sg.tier }} · {{ sg.source }}{% if sg.model %} · {{ sg.model }} {{ sg.prompt_version }}{% endif %}</span>
+    </div>
+    {% if sg.kind == 'alias' %}
+      <p>Treat <b>{{ sg.suggested.variant }}</b> as <b>{{ sg.suggested.group }}</b>? <span class="muted">{{ sg.reason }}</span></p>
+      <div class="actions">
+        <form method="post" action="/review/{{ sg.id }}/approve"><input type="hidden" name="csrf" value="{{ ctx.csrf }}"><input type="hidden" name="back" value="{{ cycle }}"><button type="submit">Approve alias</button></form>
+        <form method="post" action="/review/{{ sg.id }}/reject"><input type="hidden" name="csrf" value="{{ ctx.csrf }}"><input type="hidden" name="back" value="{{ cycle }}"><button type="submit" class="secondary">Reject</button></form>
+      </div>
+    {% else %}
+      {% set f = sg.features %}
+      <table class="kv small">
+        <tr><th>Asset</th><td>{{ f.asset }} · {{ f.asset_type or '' }} · {{ f.environment or '' }} · {{ f.exposure or '' }}</td></tr>
+        <tr><th>Software</th><td>{{ f.software or '' }}</td></tr>
+        <tr><th>In the sheet</th><td>group: {{ f.support_group or '(blank)' }} · CMDB: {{ f.support_group_cmdb or '(blank)' }} · owner: {{ f.owner or '(blank)' }} · mail: {{ f.owner_mail or '(blank)' }}</td></tr>
+        <tr><th>Held because</th><td>{{ (f.held or [])|join(', ') }}</td></tr>
+        <tr><th>Suggested</th><td><b>{{ sg.suggested.group or '?' }}</b> / <b>{{ sg.suggested.owner or '?' }}</b> / <b>{{ sg.suggested.owner_mail or '?' }}</b></td></tr>
+        <tr><th>Why</th><td>{{ sg.reason }}</td></tr>
+      </table>
+      <div class="actions">
+        <form method="post" action="/review/{{ sg.id }}/approve"><input type="hidden" name="csrf" value="{{ ctx.csrf }}"><input type="hidden" name="back" value="{{ cycle }}"><button type="submit" {{ 'disabled' if not (sg.suggested.group and sg.suggested.owner and sg.suggested.owner_mail) }}>Approve</button></form>
+        <form method="post" action="/review/{{ sg.id }}/reject"><input type="hidden" name="csrf" value="{{ ctx.csrf }}"><input type="hidden" name="back" value="{{ cycle }}"><input name="note" placeholder="why (optional)"><button type="submit" class="secondary">Reject</button></form>
+        <form method="post" action="/review/{{ sg.id }}/correct" class="correct"><input type="hidden" name="csrf" value="{{ ctx.csrf }}"><input type="hidden" name="back" value="{{ cycle }}">
+          <input name="group" list="groups" value="{{ sg.suggested.group or '' }}" placeholder="group" required>
+          <input name="owner" list="owners" value="{{ sg.suggested.owner or '' }}" placeholder="owner" required>
+          <input name="mail" type="email" value="{{ sg.suggested.owner_mail or '' }}" placeholder="owner mail" required>
+          <button type="submit" class="secondary">Correct</button></form>
+      </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+<div class="grid">
+<section class="card">
+  <h3>Pattern rules</h3>
+  {% if not rules %}<p class="muted">None yet. A rule is proposed when {{ cfg.resolution.rule_min_support }}+ approvals share an asset-name pattern.</p>{% endif %}
+  <table class="data small">
+    {% for r in rules %}
+    <tr><td><code>{{ r.pattern }}</code></td><td>{{ r.group }}</td><td>support {{ r.support }}{% if r.precision is not none %}, precision {{ '%.0f'|format(r.precision * 100) }}%{% endif %}</td>
+      <td>{% if r.status == 'proposed' %}
+        <form method="post" action="/rules/{{ r.id }}/accept" class="inline-form"><input type="hidden" name="csrf" value="{{ ctx.csrf }}"><button type="submit">Accept</button></form>
+        <form method="post" action="/rules/{{ r.id }}/reject" class="inline-form"><input type="hidden" name="csrf" value="{{ ctx.csrf }}"><button type="submit" class="secondary">Reject</button></form>
+      {% else %}<span class="badge s-replied">active</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<section class="card">
+  <h3>Accuracy {{ '(cycle ' ~ cycle ~ ')' if cycle else '(all cycles)' }}</h3>
+  {% for title, rows in [('By tier', acc.by_tier), ('By confidence level', acc.by_level), ('By source', acc.by_source), ('By model / prompt', acc.by_model)] if rows %}
+  <p class="small"><b>{{ title }}</b></p>
+  <table class="data small">
+    <thead><tr><th></th><th class="n">Total</th><th class="n">Auto</th><th class="n">Pending</th><th class="n">Approved</th><th class="n">Corrected</th><th class="n">Rejected</th><th class="n">Misrouted</th><th class="n">Approval rate</th></tr></thead>
+    {% for r in rows %}<tr><td>{{ r.key }}</td><td class="n">{{ r.total }}</td><td class="n">{{ r.auto_applied }}</td><td class="n">{{ r.pending }}</td>
+      <td class="n">{{ r.approved }}</td><td class="n">{{ r.corrected }}</td><td class="n">{{ r.rejected }}</td><td class="n">{{ r.misrouted }}</td>
+      <td class="n">{{ ('%.0f'|format(r.approval_rate * 100) ~ '%') if r.approval_rate is not none else '-' }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">No suggestions yet.</p>{% endfor %}
+</section>
+</div>
+
+<section class="card">
+  <h3>Recent decisions</h3>
+  <table class="data small">
+    <thead><tr><th>#</th><th>Cycle</th><th>Asset / alias</th><th>Value used</th><th>Decision</th><th>By</th><th>Outcome</th></tr></thead>
+    <tbody>
+    {% for sg in recent %}
+      {% set v = sg.corrected if sg.status == 'corrected' and sg.corrected else sg.suggested %}
+      <tr><td>{{ sg.id }}</td><td>{{ sg.cycle_id }}</td>
+        <td>{{ sg.features.asset if sg.kind == 'owner' else sg.suggested.variant }}</td>
+        <td>{{ v.group }}{% if sg.kind == 'owner' %} / {{ v.owner }}{% endif %}</td>
+        <td>{{ sg.status }} <span class="muted">({{ sg.level }})</span></td>
+        <td>{{ sg.decided_by or ('auto' if sg.status == 'auto_applied' else '') }}</td>
+        <td>{% if sg.outcome %}{{ sg.outcome }}{% elif sg.kind == 'owner' and sg.status != 'rejected' %}
+          <form method="post" action="/review/{{ sg.id }}/misrouted" class="inline-form"><input type="hidden" name="csrf" value="{{ ctx.csrf }}"><button type="submit" class="secondary">Mark misrouted</button></form>
+          <form method="post" action="/review/{{ sg.id }}/confirmed" class="inline-form"><input type="hidden" name="csrf" value="{{ ctx.csrf }}"><button type="submit" class="secondary">Confirm</button></form>
+        {% endif %}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">No decisions yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

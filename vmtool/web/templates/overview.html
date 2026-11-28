@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import cycle_picker, tiles, breakdown, state_badge with context %}
+{% block title %}Overview{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <h1>Overview</h1>
+    <p class="muted">Cycle <a href="/cycles/{{ cycle.id }}">{{ cycle.id }}</a> ({{ cycle.status }}) · {{ cycle.source_filename }} · data as of {{ as_of }}</p>
+  </div>
+  {{ cycle_picker(cycles, cycle, '/') }}
+</div>
+
+{{ tiles(m, diff, [('groups replied', replied ~ ' / ' ~ mailed, 'ok' if mailed and replied == mailed else ''),
+                   ('held rows', m.held, 'alert' if m.held else '')]) }}
+
+<section class="card">
+  <h3>E-mail state</h3>
+  <div class="row">
+    {{ hbar(email, title='e-mail state') }}
+    <table class="kv">
+      <tr><th>Groups mailed</th><td>{{ mailed }}</td></tr>
+      <tr><th>Replied</th><td>{{ replied }}</td></tr>
+      <tr><th>Not replied</th><td>{{ mailed - replied }}</td></tr>
+      <tr><th>Reminders sent</th><td>{{ reminders }}</td></tr>
+      <tr><th>Bounced addresses</th><td>{{ bounced|length }}{% if bounced %}<br><span class="muted small">{{ bounced|join(', ') }}</span>{% endif %}</td></tr>
+      <tr><th>Pending owner review</th><td>{{ pending_review }}</td></tr>
+    </table>
+  </div>
+</section>
+
+{{ breakdown(m, diff) }}
+
+<section class="card">
+  <h3>Open findings per cycle</h3>
+  {{ stacked(trend.labels, trend.series) }}
+</section>
+
+<section class="card">
+  <h3>Support groups</h3>
+  <table class="data">
+    <thead><tr><th>Group</th><th>Code</th><th class="n">Open</th><th class="n">Critical</th><th class="n">High</th>
+      <th class="n">Overdue</th><th class="n">External</th><th class="n">No ticket</th><th class="n">New</th><th class="n">Fixed</th>
+      <th>E-mail</th><th>Replied</th><th class="n">Reminders</th></tr></thead>
+    <tbody>
+    {% for x in lines %}
+      <tr>
+        <td><a href="/groups/{{ x.g.code }}?cycle={{ cycle.id }}">{{ x.g.name }}</a></td>
+        <td><code>{{ x.g.code }}</code></td>
+        <td class="n">{{ x.m.open }}</td>
+        <td class="n {{ 'hot' if x.m.by_severity.get('Critical', 0) }}">{{ x.m.by_severity.get('Critical', 0) }}</td>
+        <td class="n">{{ x.m.by_severity.get('High', 0) }}</td>
+        <td class="n {{ 'hot' if x.m.overdue }}">{{ x.m.overdue }}</td>
+        <td class="n">{{ x.m.exposure.get('External', 0) }}</td>
+        <td class="n">{{ x.m.no_ticket }}</td>
+        <td class="n">{{ x.diff.new }}</td>
+        <td class="n">{{ x.diff.fixed }}</td>
+        <td>{{ state_badge(x.st) }}</td>
+        <td>{{ x.st.replied_at|dt if x.st and x.st.replied_at else '' }}</td>
+        <td class="n">{{ x.st.reminders_sent if x.st else '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_macros.html" import cycle_picker, tiles, breakdown, state_badge with context %}
+{% block title %}{{ group.name }}{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <p class="crumbs"><a href="/?cycle={{ cycle.id }}">Overview</a> /</p>
+    <h1>{{ group.name }} <code>{{ group.code }}</code></h1>
+    <p class="muted">Cycle <a href="/cycles/{{ cycle.id }}">{{ cycle.id }}</a> · data as of {{ as_of }} · folder <code>{{ group.slug }}</code></p>
+  </div>
+  {{ cycle_picker(cycles, cycle, '/groups/' ~ group.code) }}
+</div>
+
+{{ tiles(m, diff, [('e-mail · ' ~ (state.reminders_sent if state else 0) ~ ' reminder(s)',
+                    (state.state.split(' (')[0] if state else '-'),
+                    'ok' if state and state.replied_at else ('alert' if state and state.state.startswith('no reply') else ''))]) }}
+
+<section class="card">
+  <h3>E-mail</h3>
+  {% if state %}
+  <table class="kv">
+    <tr><th>State</th><td>{{ state_badge(state) }}</td></tr>
+    <tr><th>Tracking ID</th><td><code>{{ state.tracking_id or '-' }}</code></td></tr>
+    <tr><th>Sent</th><td>{{ state.sent_at|dt }}</td></tr>
+    <tr><th>Replied</th><td>{{ state.replied_at|dt }} {{ state.replied_by or '' }}</td></tr>
+    <tr><th>Reminders sent</th><td>{{ state.reminders_sent }}{% if state.next_reminder_due and state.state in ('sent', 'reminded') %} · next due {{ state.next_reminder_due }}{% endif %}</td></tr>
+    <tr><th>Auto-replies</th><td>{{ state.auto_replies }}</td></tr>
+    <tr><th>Bounced</th><td>{{ state.bounced|join(', ') or '-' }}</td></tr>
+  </table>
+  {% endif %}
+  {% if outbound or inbound %}
+  <table class="data small">
+    <thead><tr><th>When</th><th>Direction</th><th>Kind</th><th>Status</th><th>From / to</th><th>Subject</th></tr></thead>
+    <tbody>
+    {% for o in outbound %}<tr><td>{{ (o.processed_at or o.created_at)|dt }}</td><td>out</td><td>{{ o.kind }}{% if o.reminder_no %} {{ o.reminder_no }}{% endif %}</td>
+      <td>{{ o.status }}{% if o.dry_run %} (dry run){% endif %}{% if o.error %} <span class="error">{{ o.error }}</span>{% endif %}</td>
+      <td>{{ o.to_addrs|join(', ') }}{% if o.cc_addrs %}<br><span class="muted">cc {{ o.cc_addrs|join(', ') }}</span>{% endif %}</td><td>{{ o.subject }}</td></tr>{% endfor %}
+    {% for i in inbound %}<tr><td>{{ i.received_at|dt }}</td><td>in</td><td>{{ i.kind }}</td><td>matched by {{ i.matched_by }}</td>
+      <td>{{ i.sender }}</td><td>{{ i.subject }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No e-mail for this group in this cycle.</p>{% endif %}
+</section>
+
+{{ breakdown(m, diff) }}
+
+<section class="card">
+  <h3>Open findings per cycle</h3>
+  {{ stacked(trend.labels, trend.series) }}
+</section>
+
+<section class="card">
+  <h3>Open findings ({{ findings|length }})</h3>
+  <table class="data small">
+    <thead><tr><th>Severity</th><th class="n">QDS</th><th>Asset</th><th>Software</th><th>Fixed version</th><th>Status</th>
+      <th>Env</th><th>Exposure</th><th>First found</th><th class="n">Age</th><th>Ticket</th><th>Owner</th></tr></thead>
+    <tbody>
+    {% for f in findings %}
+      <tr class="{{ 'overdue' if f.id in overdue }}">
+        <td><i class="sw {{ sev_class(f.severity or '', 9) }}"></i>{{ f.severity }}</td>
+        <td class="n">{{ f.worst_qds if f.worst_qds is not none else '' }}</td>
+        <td>{{ f.asset }}</td><td>{{ f.software }}</td><td>{{ (f.data or {}).get('fixed_version') or '' }}</td>
+        <td>{{ f.status }}</td><td>{{ f.environment }}</td><td>{{ f.exposure }}</td>
+        <td>{{ f.first_found or '' }}</td>
+        <td class="n">{{ (as_of - f.first_found).days if f.first_found else '' }}{% if f.id in overdue %} <span class="hot">overdue</span>{% endif %}</td>
+        <td>{{ f.ticket_ref or '' }}{% if f.ticket_state %} <span class="muted">{{ f.ticket_state }}</span>{% endif %}</td>
+        <td>{{ f.owner or '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

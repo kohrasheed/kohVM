@@ -1,0 +1,2 @@
+-r requirements.txt
+pywin32==312  # Outlook COM provider (Windows only)
