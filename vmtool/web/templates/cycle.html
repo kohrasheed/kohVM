@@ -51,7 +51,7 @@
     <tr><th>Duplicates dropped</th><td>{{ summary.get('duplicates_dropped', '-') }}</td></tr>
     <tr><th>Held rows</th><td>{{ summary.get('held', '-') }}</td></tr>
     <tr><th>Rows to e-mail</th><td>{{ summary.get('emailable', '-') }}</td></tr>
-    <tr><th>Group-column mismatches</th><td>{{ mismatches|length }}</td></tr>
+    <tr><th>Group-column mismatches</th><td>{{ mism_total }}</td></tr>
     <tr><th>Data warnings</th><td>{{ summary.get('warnings', '-') }}</td></tr>
     {% for a, b in summary.get('name_variants') or [] %}<tr><th>Possible name variant</th><td>{{ a }} / {{ b }}</td></tr>{% endfor %}
     {% set d = summary.get('diff') %}{% if d %}
@@ -97,7 +97,8 @@
 {% endif %}
 
 <section class="card">
-  <h3>Held rows ({{ held|length }})</h3>
+  <h3>Held rows ({{ held_total }})</h3>
+  {% if held_total > held|length %}<p class="muted small">Showing the first {{ held|length }}. The full list is in <a href="/files/{{ cycle.id }}/held_rows.xlsx">held_rows.xlsx</a>.</p>{% endif %}
   {% if held %}
   <table class="data small">
     <thead><tr><th class="n">Row</th><th>Asset</th><th>Software</th><th>Status</th><th>Support group</th><th>Owner</th><th>Owner mail</th><th>Reason</th></tr></thead>
@@ -110,12 +111,13 @@
 </section>
 
 <section class="card">
-  <h3>Group-column mismatches ({{ mismatches|length }})</h3>
+  <h3>Group-column mismatches ({{ mism_total }})</h3>
+  {% if mism_total > mismatches|length %}<p class="muted small">Showing the first {{ mismatches|length }}. The full list is in <a href="/files/{{ cycle.id }}/run_report.xlsx">run_report.xlsx</a>.</p>{% endif %}
   {% if mismatches %}
   <table class="data small">
     <thead><tr><th class="n">Row</th><th>Asset</th><th>Support group</th><th>Support group (CMDB)</th></tr></thead>
     <tbody>
-    {% for f in mismatches %}<tr><td class="n">{{ f.row_number }}</td><td>{{ f.asset }}</td><td>{{ f.data.support_group }}</td><td>{{ f.data.support_group_cmdb }}</td></tr>{% endfor %}
+    {% for f in mismatches %}<tr><td class="n">{{ f.row_number }}</td><td>{{ f.asset }}</td><td>{{ f.sheet_group }}</td><td>{{ f.cmdb_group }}</td></tr>{% endfor %}
     </tbody>
   </table>
   {% else %}<p class="muted">None.</p>{% endif %}

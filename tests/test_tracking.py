@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import email
+import uuid
 from datetime import date, datetime, timedelta
 from email import policy
 from email.message import EmailMessage
@@ -52,7 +53,8 @@ def _drop(cfg: Config, subject: str, sender: str, body: str = "Thanks, on it.", 
     m.set_content(body)
     d = cfg.data_root / "outbox" / "incoming"
     d.mkdir(parents=True, exist_ok=True)
-    (d / (name or f"{datetime.now():%H%M%S%f}.eml")).write_bytes(bytes(m))
+    # A unique name: two drops within one clock tick must not overwrite each other.
+    (d / (name or f"{datetime.now():%H%M%S%f}-{uuid.uuid4().hex[:8]}.eml")).write_bytes(bytes(m))
 
 
 @pytest.fixture

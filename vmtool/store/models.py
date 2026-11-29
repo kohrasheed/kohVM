@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -65,9 +65,23 @@ class Finding(Base):
     held_reason: Mapped[str | None] = mapped_column(Text)
     owner_emails: Mapped[str | None] = mapped_column(Text)  # resolved recipient(s), "; "-joined
     emailable: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Copied out of `data` so dashboards can add them up in the database (fast at 200k+ rows).
+    n_critical: Mapped[int | None] = mapped_column(Integer)
+    n_high: Mapped[int | None] = mapped_column(Integer)
+    n_medium: Mapped[int | None] = mapped_column(Integer)
+    n_low: Mapped[int | None] = mapped_column(Integer)
+    sheet_group: Mapped[str | None] = mapped_column(String(256))  # Support group as in the sheet
+    cmdb_group: Mapped[str | None] = mapped_column(String(256))  # Support group (CMDB) as in the sheet
     data: Mapped[dict] = mapped_column(JSON)  # all mapped columns, JSON-safe
 
     cycle: Mapped[Cycle] = relationship(back_populates="findings")
+
+    __table_args__ = (
+        Index("ix_findings_cycle_group", "cycle_id", "group_key"),
+        Index("ix_findings_cycle_identity", "cycle_id", "identity_key"),
+        Index("ix_findings_cycle_held", "cycle_id", "held_reason"),
+        Index("ix_findings_cycle_emailable", "cycle_id", "emailable", "group_key"),
+    )
 
 
 class SupportGroup(Base):
@@ -233,6 +247,15 @@ class WebSession(Base):
     csrf: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime)
     expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class AppMeta(Base):
+    """Small key/value store: which one-time data migrations have run."""
+
+    __tablename__ = "app_meta"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(256))
 
 
 class RunEvent(Base):

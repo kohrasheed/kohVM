@@ -49,8 +49,16 @@
   {{ stacked(trend.labels, trend.series) }}
 </section>
 
-<section class="card">
-  <h3>Open findings ({{ findings|length }})</h3>
+<section class="card" id="findings">
+  {% set base = '/groups/' ~ group.code ~ '?cycle=' ~ cycle.id %}
+  {% set pages = ((findings_total + page_size - 1) // page_size) or 1 %}
+  <div class="head">
+    <h3>Open findings ({{ findings_total }}{% if show %} · {{ show_label }}{% endif %})</h3>
+    <nav class="filters small">
+      <a href="{{ base }}#findings" class="{{ 'on' if not show }}">All</a>
+      {% for key, label in show_filters.items() %}<a href="{{ base }}&amp;show={{ key }}#findings" class="{{ 'on' if show == key }}">{{ label }}</a>{% endfor %}
+    </nav>
+  </div>
   <table class="data small">
     <thead><tr><th>Severity</th><th class="n">QDS</th><th>Asset</th><th>Software</th><th>Fixed version</th><th>Status</th>
       <th>Env</th><th>Exposure</th><th>First found</th><th class="n">Age</th><th>Ticket</th><th>Owner</th></tr></thead>
@@ -66,8 +74,18 @@
         <td>{{ f.ticket_ref or '' }}{% if f.ticket_state %} <span class="muted">{{ f.ticket_state }}</span>{% endif %}</td>
         <td>{{ f.owner or '' }}</td>
       </tr>
+    {% else %}
+      <tr><td colspan="12" class="muted">No open findings{% if show %} for this filter{% endif %}.</td></tr>
     {% endfor %}
     </tbody>
   </table>
+  {% if pages > 1 %}
+  <nav class="pager small">
+    {% set qs = base ~ ('&show=' ~ show if show else '') %}
+    {% if page_no > 1 %}<a href="{{ qs }}&amp;page={{ page_no - 1 }}#findings">Previous</a>{% endif %}
+    <span class="muted">Page {{ page_no }} of {{ pages }} · rows {{ (page_no - 1) * page_size + 1 }}-{{ [page_no * page_size, findings_total]|min }} of {{ findings_total }}</span>
+    {% if page_no < pages %}<a href="{{ qs }}&amp;page={{ page_no + 1 }}#findings">Next</a>{% endif %}
+  </nav>
+  {% endif %}
 </section>
 {% endblock %}

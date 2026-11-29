@@ -159,6 +159,9 @@ def _apply_to_cycle(s: Session, cfg: Config, sg: Suggestion, value: dict[str, st
     f.resolution_tier = TIER3 if sg.tier == 3 else TIER2
     f.held_reason = None
     f.emailable = norm_key(f.status) in {norm_key(x) for x in cfg.data.email_statuses}
+    from vmtool.core import stats
+
+    stats.invalidate(s, cyc)  # the dashboard snapshot is recomputed on next view
     s.flush()
     if not f.emailable:
         return f"applied to cycle {cyc.id} (status {f.status}: nothing to e-mail)"

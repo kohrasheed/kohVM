@@ -131,6 +131,14 @@ table.kv th.sub { padding-left: var(--space-4); font-size: 12px; }
 table.kv td { padding: 3px 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .hot { color: var(--status-danger); font-weight: 600; }
 
+/* ---- filters and pager ---- */
+.filters { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.filters a { padding: 2px var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-md); color: var(--ink); }
+.filters a.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.filters a:hover { text-decoration: none; background: var(--surface-sunken); }
+.filters a.on:hover { background: var(--accent); }
+.pager { display: flex; gap: var(--space-3); align-items: center; justify-content: flex-end; }
+
 /* ---- badges (Badge) ---- */
 .badge { display: inline-flex; align-items: center; padding: 1px var(--space-2); border-radius: var(--radius-sm); white-space: nowrap;
   font-size: 12px; line-height: 18px; font-weight: 600; background: var(--status-neutral-bg); color: var(--ink-muted); }

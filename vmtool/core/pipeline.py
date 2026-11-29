@@ -351,6 +351,14 @@ def _run_locked(path: Path, cfg: Config, opts: RunOptions, dry_run: bool,
             cycle.emailable_count = report.emailable
         repo.add_event(s, cycle_id, "run_finished", status=status)
         s.commit()
+        if status == "completed":
+            try:  # trend + week-over-week numbers, stored once so dashboards don't recompute them
+                from vmtool.core import stats
+
+                stats.snapshot(s, cfg, cycle)
+            except Exception:  # noqa: BLE001 - dashboards recompute it on first view if this fails
+                s.rollback()
+                log.exception("could not store the dashboard snapshot for %s", cycle_id)
         if opts.send:
             _notify_vm_team(s, cfg, cycle_id, status, dry_run, provider, report, cycle_dir)
     return RunResult(code, status, msg, cycle_id, cycle_dir, report)
@@ -486,10 +494,27 @@ def _short(v: Any, n: int) -> str | None:
 
 
 def _store_findings(s: Session, a: Analysis, cycle_id: str) -> None:
+    """Bulk insert: one INSERT per batch instead of one ORM object per row (matters at 200k+ rows)."""
+    from sqlalchemy import insert
+
+    batch: list[dict[str, Any]] = []
+    for row in _finding_rows(a, cycle_id):
+        batch.append(row)
+        if len(batch) >= 5000:
+            s.execute(insert(FindingRow), batch)
+            batch = []
+    if batch:
+        s.execute(insert(FindingRow), batch)
+
+
+def _finding_rows(a: Analysis, cycle_id: str):
     for f in a.findings:
         ff = f.f
         first = ff.get("first_found")
-        s.add(FindingRow(
+        yield dict(
+            n_critical=to_int(ff.get("n_critical")), n_high=to_int(ff.get("n_high")),
+            n_medium=to_int(ff.get("n_medium")), n_low=to_int(ff.get("n_low")),
+            sheet_group=_short(ff.get("support_group"), 256), cmdb_group=_short(ff.get("support_group_cmdb"), 256),
             cycle_id=cycle_id,
             row_number=f.row_number,
             source_no=_short(ff.get("no"), 64),
@@ -513,4 +538,4 @@ def _store_findings(s: Session, a: Analysis, cycle_id: str) -> None:
             owner_emails="; ".join(f.owner_emails) or None,
             emailable=f.emailable,
             data={k: _json_safe(v) for k, v in ff.items()},
-        ))
+        )
