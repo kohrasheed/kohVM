@@ -5,6 +5,7 @@ Pure functions, no I/O. `analyze` is shared by `validate` and the full pipeline.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -81,9 +82,11 @@ class Analysis:
         return 100.0 * len(self.held) / len(self.findings) if self.findings else 0.0
 
 
-def _signature(row: Row) -> tuple:
-    # Exact duplicate = every mapped value equal except the finding number.
-    return tuple((k, norm_key(v)) for k, v in sorted(row.fields.items()) if k != "no")
+def _signature(row: Row) -> bytes:
+    # Exact duplicate = every mapped value equal except the finding number. A 16-byte digest per row,
+    # not a copy of all values: at 1.5M rows that is the difference between megabytes and gigabytes.
+    parts = "".join(f"{k}{norm_key(v)}" for k, v in sorted(row.fields.items()) if k != "no")
+    return hashlib.blake2b(parts.encode(), digest_size=16).digest()
 
 
 def _row_warnings(row: Row, cfg: Config) -> list[str]:
@@ -143,7 +146,7 @@ def analyze(sheet: Sheet, cfg: Config) -> Analysis:
     duplicates: list[tuple[int, int]] = []
     warnings: list[tuple[int, str]] = []
     mismatches: list[Mismatch] = []
-    seen: dict[tuple, int] = {}
+    seen: dict[bytes, int] = {}
 
     for row in sheet.rows:
         sig = _signature(row)

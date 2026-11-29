@@ -60,9 +60,10 @@ class _Acc:
         self.env, self.ts, self.ages, self.od, self.tier = Counter(), Counter(), Counter(), Counter(), Counter()
 
 
-def metrics_all(s: Session, cfg: Config, cycle_id: str, as_of: date) -> dict[str, Metrics]:
-    """Totals for the whole run ("__all__") and every group, in about ten GROUP BY queries."""
-    w = [F.cycle_id == cycle_id]
+def metrics_all(s: Session, cfg: Config, cycle_id: str, as_of: date, only: tuple = ()) -> dict[str, Metrics]:
+    """Totals for the whole run ("__all__") and every group, in about ten GROUP BY queries.
+    `only` adds conditions (the group dashboards count only rows that are routed to a group)."""
+    w = [F.cycle_id == cycle_id, *only]
     op = _open(cfg)
     gk = F.group_key
     accs: dict[str, _Acc] = {ALL: _Acc()}

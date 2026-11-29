@@ -176,8 +176,8 @@ def test_run_now_upload(env, tmp_path: Path):
         assert cyc.status == "completed" and cyc.dry_run  # web defaults to drafts unless real_send ticked
         assert {m.status for m in repo.messages_for_cycle(s, cid) if m.kind == "initial"} == {"drafted"}
     assert "completed" in c.get(loc).text
-    bad = c.post("/run", files={"file": ("x.csv", b"a,b", "text/csv")}, data={"csrf": csrf})
-    assert "Upload an .xlsx file" in bad.text
+    bad = c.post("/run", files={"file": ("x.txt", b"a,b", "text/plain")}, data={"csrf": csrf})
+    assert "Upload an .xlsx or .csv file" in bad.text
 
 
 def test_rerun_button_after_size_jump(tmp_path: Path, syn):

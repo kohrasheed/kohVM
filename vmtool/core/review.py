@@ -15,7 +15,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from vmtool.config import Config
@@ -39,11 +39,23 @@ class Decision:
     rules_proposed: int = 0
 
 
-def pending(s: Session, cycle_id: str | None = None) -> list[Suggestion]:
+def _pending_query(cycle_id: str | None):
     q = select(Suggestion).where(Suggestion.status == "pending")
     if cycle_id:
         q = q.where(Suggestion.cycle_id == cycle_id)
-    return list(s.scalars(q.order_by(Suggestion.cycle_id.desc(), Suggestion.kind, Suggestion.confidence.desc())))
+    return q
+
+
+def pending(s: Session, cycle_id: str | None = None, limit: int | None = None, offset: int = 0) -> list[Suggestion]:
+    q = _pending_query(cycle_id).order_by(Suggestion.cycle_id.desc(), Suggestion.kind, Suggestion.confidence.desc(),
+                                          Suggestion.id)
+    if limit is not None:
+        q = q.limit(limit).offset(offset)
+    return list(s.scalars(q))
+
+
+def pending_count(s: Session, cycle_id: str | None = None) -> int:
+    return s.scalar(select(func.count()).select_from(_pending_query(cycle_id).subquery())) or 0
 
 
 def _get(s: Session, sid: int, want_pending: bool = True) -> Suggestion:
@@ -178,7 +190,7 @@ def _apply_to_cycle(s: Session, cfg: Config, sg: Suggestion, value: dict[str, st
 def rebuild_group_file(s: Session, cfg: Config, cyc: Cycle, grp: SupportGroup) -> None:
     """Rewrite a group's findings file from the archived sheet, with resolved group/owner/mail filled in."""
     archived = cfg.archive_dir / cyc.id / cyc.source_filename
-    sheet = read_master(archived.read_bytes(), cfg)
+    sheet = read_master(archived.read_bytes(), cfg, archived.name)
     by_row = {r.row_number: r for r in sheet.rows}
     rows = list(s.scalars(select(Finding).where(Finding.cycle_id == cyc.id, Finding.group_key == grp.key,
                                                 Finding.emailable.is_(True))))

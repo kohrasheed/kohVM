@@ -179,6 +179,9 @@ def send(ctx: typer.Context, cycle: Optional[str] = typer.Option(None, "--cycle"
             done = {}
             if cfg.mail.dispatch == "inline":
                 done = {m.id: m for m in dispatch(s, cfg, ids=[o.message_id for o in outcomes if o.message_id])}
+            from vmtool.core import portal as group_portal
+
+            group_portal.refresh(s, cfg, c.id)  # the dashboards show "sent"
     except SendRefused as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(EXIT_ERROR)
@@ -284,8 +287,14 @@ def mail_agent(ctx: typer.Context, once: bool = typer.Option(False, "--once", he
     Session = make_session_factory(cfg)
     while True:
         with Session() as s:
-            for m in dispatch(s, cfg):
+            processed = dispatch(s, cfg)
+            for m in processed:
                 typer.echo(f"{m.tracking_id} {m.status} {m.error or ''}")
+            if processed and cfg.portal.enabled:
+                from vmtool.core import portal as group_portal
+
+                for cid in {m.cycle_id for m in processed if m.cycle_id}:
+                    group_portal.refresh(s, cfg, cid)
         if once:
             return
         time.sleep(interval)
@@ -377,6 +386,7 @@ def setup(
     test_mode: Optional[bool] = typer.Option(None, "--test-mode/--live", help="Drafts only (test) or really send."),
     inbox: Optional[str] = typer.Option(None, help="Folder where master sheets are dropped."),
     port: Optional[int] = typer.Option(None, help="Dashboard port (default 8080); use if 8080 is taken."),
+    portal_folder: Optional[str] = typer.Option(None, help="Folder for support-group dashboards ('' = off)."),
     username: Optional[str] = typer.Option(None, help="Dashboard login to create."),
     password: Optional[str] = typer.Option(None, hidden=True),
     shortcuts: Optional[bool] = typer.Option(None, "--shortcuts/--no-shortcuts", help="Create desktop shortcuts."),
@@ -434,8 +444,12 @@ def setup(
     inbox_ans = _ask_text(inbox, "   Folder where you will drop master sheets (blank = data\\inbox here)",
                           default_inbox, yes) or None
 
+    say("\n   Support-group dashboards: one Excel file per group, for example in a SharePoint library\n"
+        "   synced to this PC. Each group's folder must be shared with that group only.")
+    current = str(old.portal.folder or "") if old.portal.enabled else ""
+    portal_ans = _ask_text(portal_folder, "   Folder for group dashboards (blank = off)", current, yes)
     answers = sw.Answers(outlook=use_outlook, sending_account=account, shared_mailbox=shared, report_to=team_list,
-                         cc_team=cc, test_mode=test, inbox=inbox_ans, port=port)
+                         cc_team=cc, test_mode=test, inbox=inbox_ans, port=port, portal=portal_ans.strip().strip('"'))
     try:
         cfg = sw.write_config(cfg_path, answers)
     except Exception as e:  # noqa: BLE001
@@ -680,6 +694,14 @@ def _review_call(ctx: typer.Context, fn, *args):
             raise typer.Exit(EXIT_ERROR)
 
 
+def _refresh_dashboard(cfg: Config, suggestion_id: int) -> None:
+    from vmtool.core.portal import refresh_for_suggestion
+
+    res = refresh_for_suggestion(cfg, suggestion_id)
+    if res:
+        typer.echo(res.summary())
+
+
 @review_app.command("list")
 def review_list(ctx: typer.Context, cycle: Optional[str] = typer.Option(None, "--cycle")) -> None:
     """Pending suggestions, highest confidence first."""
@@ -706,6 +728,7 @@ def review_approve(ctx: typer.Context, suggestion_id: int) -> None:
 
     d = _review_call(ctx, lambda s: approve(s, ctx.obj, suggestion_id, _cli_user()))
     typer.echo(f"#{suggestion_id} approved: {d.note}")
+    _refresh_dashboard(ctx.obj, suggestion_id)
 
 
 @review_app.command("reject")
@@ -723,6 +746,7 @@ def review_correct(ctx: typer.Context, suggestion_id: int, group: str = typer.Op
 
     d = _review_call(ctx, lambda s: correct(s, ctx.obj, suggestion_id, _cli_user(), group, owner, mail))
     typer.echo(f"#{suggestion_id} corrected: {d.note}")
+    _refresh_dashboard(ctx.obj, suggestion_id)
 
 
 @review_app.command("outcome")
@@ -823,6 +847,49 @@ def replay(ctx: typer.Context, cycle: str = typer.Option(..., "--cycle"),
     for k, v in res.summary.items():
         typer.echo(f"  {k:<20} {v}")
     typer.echo(f"report: {path}")
+
+
+@app.command()
+def portal(ctx: typer.Context, cycle: Optional[str] = typer.Option(None, "--cycle", help="Default: latest run."),
+           group: Optional[list[str]] = GROUP) -> None:
+    """(Re)write the support-group dashboards for a run."""
+    from sqlalchemy import select
+
+    from vmtool.core.lock import run_lock
+    from vmtool.core.portal import portal_dir, write_dashboards
+    from vmtool.core.text import norm_key
+    from vmtool.store import repo
+    from vmtool.store.db import make_session_factory
+    from vmtool.store.models import SupportGroup
+
+    cfg: Config = ctx.obj
+    try:
+        with run_lock(cfg.data_root / f"{APP_NAME}.lock", cfg.run.stale_lock_hours), make_session_factory(cfg)() as s:
+            c = cycle or getattr(repo.last_completed_cycle(s), "id", None)
+            if not c:
+                typer.echo("no completed run yet", err=True)
+                raise typer.Exit(EXIT_ERROR)
+            keys = None
+            if group:
+                all_groups = list(s.scalars(select(SupportGroup)))
+                keys = []
+                for sel in group:
+                    k = norm_key(sel)
+                    hit = [g.key for g in all_groups if k in (g.key, norm_key(g.code), g.slug)]
+                    if not hit:
+                        typer.echo(f"--group '{sel}' matches no group", err=True)
+                        raise typer.Exit(EXIT_ERROR)
+                    keys += hit
+            res = write_dashboards(s, cfg, c, keys)
+    except LockBusy as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(EXIT_BUSY)
+    typer.echo(f"run {c}: {res.summary()} in {portal_dir(cfg)}")
+    for name, why in res.failed.items():
+        typer.echo(f"  failed: {name}: {why}", err=True)
+    if not cfg.portal.enabled:
+        typer.echo("note: automatic updates are off (portal.enabled). Turn them on with `vmtool setup`.")
+    raise typer.Exit(EXIT_ERROR if res.failed else EXIT_OK)
 
 
 @app.command()

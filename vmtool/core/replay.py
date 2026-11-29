@@ -71,7 +71,7 @@ def replay(s: Session, cfg: Config, cycle_id: str, llm: Any = None) -> ReplayRes
     archived = cfg.archive_dir / cycle_id / cyc.source_filename
     if not archived.is_file():
         raise ReplayError(f"archived sheet missing: {archived}")
-    a = analyze(read_master(archived.read_bytes(), cfg), cfg)
+    a = analyze(read_master(archived.read_bytes(), cfg, archived.name), cfg)
     known = build_known(s, cfg, a, exclude_cycle=cycle_id, as_of=cyc.created_at)
     res = infer_all(a, known, cfg, llm)
 

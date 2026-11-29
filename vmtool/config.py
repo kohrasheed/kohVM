@@ -165,7 +165,7 @@ class WatcherConfig(_Strict):  # phase 5
     enabled: bool = False  # inbox polling; `watch` still runs tracking/reminders when this is off
     poll_seconds: int = 30  # loop tick (inbox poll and schedule checks)
     stable_seconds: int = 10  # a file must keep the same size and timestamp this long before it is read
-    patterns: list[str] = ["*.xlsx"]
+    patterns: list[str] = ["*.xlsx", "*.csv"]
 
 
 class ResolutionConfig(_Strict):  # phase 6 (tier 1 is always on)
@@ -199,7 +199,15 @@ class WebConfig(_Strict):  # phase 4
     port: int = 8080
     session_hours: float = 12
     cookie_secure: bool = False  # true when served over HTTPS
-    max_upload_mb: int = 50
+    max_upload_mb: int = 1024  # a 1.5M-row CSV is several hundred MB
+
+
+class PortalConfig(_Strict):
+    """Support-group dashboards: one workbook per group in a folder they can open (SharePoint / share)."""
+
+    enabled: bool = False
+    folder: Path | None = None  # e.g. the OneDrive-synced SharePoint library; default <data_root>/portal
+    max_findings: int = 100_000  # rows in a group's Findings sheet (most urgent first)
 
 
 class RunConfig(_Strict):
@@ -221,6 +229,7 @@ class Config(_Strict):
     resolution: ResolutionConfig = ResolutionConfig()
     llm: LlmConfig = LlmConfig()
     web: WebConfig = WebConfig()
+    portal: PortalConfig = PortalConfig()
     run: RunConfig = RunConfig()
 
     # --- derived paths -------------------------------------------------
@@ -268,6 +277,7 @@ def _resolve_paths(cfg: Config, base: Path) -> Config:
     cfg.paths.data_root = fix(cfg.paths.data_root)  # type: ignore[assignment]
     cfg.paths.inbox = fix(cfg.paths.inbox)
     cfg.mail.template_dir = fix(cfg.mail.template_dir)
+    cfg.portal.folder = fix(cfg.portal.folder)
     return cfg
 
 

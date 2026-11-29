@@ -6,7 +6,7 @@
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
   <form method="post" action="/run" enctype="multipart/form-data" class="stack">
     <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
-    <label>Master sheet (.xlsx) <input type="file" name="file" accept=".xlsx" required></label>
+    <label>Master sheet (.xlsx or .csv) <input type="file" name="file" accept=".xlsx,.csv" required></label>
     <fieldset>
       <legend>What to do</legend>
       <label class="inline"><input type="radio" name="mode" value="run" checked> Full run: split, e-mail groups, report to the VM team</label>

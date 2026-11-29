@@ -165,7 +165,7 @@ def validate_file(path: Path, cfg: Config, opts: RunOptions | None = None) -> Va
     with make_session_factory(cfg)() as s:
         try:
             check_duplicate(s, h, opts)
-            analysis = analyze(read_master(data, cfg), cfg)
+            analysis = analyze(read_master(data, cfg, path.name), cfg)
             # Tier 2 only (no LLM calls from a read-only check); nothing is saved.
             infer_all(analysis, build_known(s, cfg, analysis), cfg, llm=None)
             check_held_share(analysis, cfg)
@@ -359,6 +359,11 @@ def _run_locked(path: Path, cfg: Config, opts: RunOptions, dry_run: bool,
             except Exception:  # noqa: BLE001 - dashboards recompute it on first view if this fails
                 s.rollback()
                 log.exception("could not store the dashboard snapshot for %s", cycle_id)
+            from vmtool.core import portal
+
+            updated = portal.refresh(s, cfg, cycle_id)  # no-op unless portal.enabled; never raises
+            if updated:
+                msg += f"; {updated.summary()}"
         if opts.send:
             _notify_vm_team(s, cfg, cycle_id, status, dry_run, provider, report, cycle_dir)
     return RunResult(code, status, msg, cycle_id, cycle_dir, report)
@@ -368,7 +373,7 @@ def _stages(s: Session, cfg: Config, opts: RunOptions, data: bytes, cycle_id: st
             cycle_dir: Path, path: Path, report: RunReport) -> None:
     # validate
     check_duplicate(s, sha256(data), opts)
-    sheet = read_master(data, cfg)
+    sheet = read_master(data, cfg, path.name)
     analysis = analyze(sheet, cfg)
 
     # resolve owners: tier 2 (rules/history) and tier 3 (local LLM) for rows tier 1 held
@@ -466,8 +471,10 @@ def _diff(s: Session, a: Analysis, cfg: Config, cycle_id: str) -> CycleDiff:
     if prev is None:
         return CycleDiff(previous_cycle=None, new=sum(1 for _ in _open_ids(a, cfg)))
     open_statuses = {norm_key(x) for x in cfg.data.email_statuses}
-    prev_rows = repo.findings_for_cycle(s, prev.id)
-    prev_open = {r.identity_key for r in prev_rows if norm_key(r.status) in open_statuses}
+    # Only the two columns needed: loading 1.5M ORM objects would take gigabytes.
+    prev_open = {ident for ident, st in s.execute(
+        select(FindingRow.identity_key, FindingRow.status).where(FindingRow.cycle_id == prev.id))
+        if norm_key(st) in open_statuses}
     cur_status: dict[str, set[str]] = {}
     for f in a.findings:
         cur_status.setdefault(f.identity_key, set()).add(norm_key(f.f.get("status")))

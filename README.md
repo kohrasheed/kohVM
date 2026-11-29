@@ -12,6 +12,7 @@ You save the weekly VM master sheet into a folder. vmtool then does the rest: it
    - Where should run reports go?
    - Test mode: drafts only, or real sending?
    - Which folder will you drop sheets into?
+   - Should each support group get its own dashboard file? (Leave blank for no.)
    - What login do you want for the dashboard?
 3. Say **yes** to desktop shortcuts and to starting automatically at logon.
 
@@ -159,6 +160,32 @@ Security: passwords use scrypt (stdlib). Sessions are random tokens stored hashe
 
 > The schema changes between phases until migrations are added. Delete any `vmtool.db` from an earlier phase before running (it only held test data).
 
+## Support-group dashboards
+
+Each support group can get its own Excel dashboard showing only its own findings. vmtool writes one workbook per group:
+
+```
+<dashboard folder>/<Group name>/<Group name> - Dashboard.xlsx
+```
+
+The workbook has tiles (open, critical, overdue, no ticket, new, fixed), the group's e-mail status, charts, an "overdue first" list and a filterable Findings sheet. It holds what the group is e-mailed: open findings with a resolved owner. Rows still waiting for an owner are left out until you approve them, so a group's total can be lower than on your own dashboard.
+
+**Turn it on**
+
+1. In SharePoint, create a document library for the dashboards and use **Sync** so it appears as a folder on this PC. A network share works too. Check your data policy first: this puts vulnerability data on that service, which is outside vmtool's offline boundary.
+2. Run `setup.cmd` (or `vmtool setup`) and give that folder when asked for the group dashboards folder.
+3. Run `vmtool portal` once to create the files from the latest run.
+4. Give each group access to **its own folder only**. vmtool does not set permissions. `data/portal_access.csv` lists each folder with its owners' addresses; it is kept outside the shared folder. On SharePoint, break permission inheritance on each group folder, and don't give groups access to the library itself.
+
+After that the files update by themselves: after each run or send, when a group's reply or reminder status changes, and when you approve an owner. File names stay the same, so links keep working. If someone has a file open and it can't be replaced, the run still completes, the failure is reported, and `vmtool portal` retries.
+
+```powershell
+vmtool portal                         # rewrite all group dashboards for the latest run
+vmtool portal -g WINST                # one group
+```
+
+Timing on this project's test PC: a few seconds for 2,000 rows in 6 groups; about 2 minutes for 200,000 rows in 6 groups (about 30 seconds to rewrite one group). The Findings sheet is capped at `portal.max_findings` rows (100,000), most urgent first. Power BI is not needed.
+
 ## Setup on the Windows PC (offline)
 
 On a machine **with** internet, using the same Python minor version and architecture as the target:
@@ -207,6 +234,7 @@ vmtool remind [--dry-run]             # scan, then send due reminders in-thread
 vmtool close --cycle 20261128-01      # stop tracking a cycle by hand
 vmtool status                         # recent cycles
 vmtool status --cycle 20261128-01     # one cycle's summary and its messages as JSON
+vmtool portal                         # rewrite the support-group dashboards
 vmtool config                         # effective configuration
 ```
 

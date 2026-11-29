@@ -95,12 +95,25 @@ def _token_prefix_match(a: str, b: str) -> bool:
     return all(_abbreviates(x, y) or _abbreviates(y, x) for x, y in zip(ta, tb))
 
 
+def _sibling_names(a: str, b: str) -> bool:
+    """Two teams rather than a misspelling: a whole word differs ('... North' / '... South'),
+    or one name is the other plus extra words ('Network Operations' / 'Network Operations East')."""
+    ta, tb = a.split(), b.split()
+    if len(ta) != len(tb):
+        short, long = sorted((ta, tb), key=len)
+        return long[: len(short)] == short or long[-len(short):] == short
+    return any(x != y and not (_abbreviates(x, y) or _abbreviates(y, x))
+               and difflib.SequenceMatcher(None, x, y).ratio() < 0.8 for x, y in zip(ta, tb))
+
+
 def similar_names(names: list[str], ratio: float = 0.85) -> list[tuple[str, str]]:
     """Pairs of distinct group names that look like spelling variants. Reported, never merged."""
     keyed = sorted({norm_key(n): n for n in names}.items())
     pairs: list[tuple[str, str]] = []
     for i, (ka, a) in enumerate(keyed):
         for kb, b in keyed[i + 1:]:
+            if _sibling_names(ka, kb):
+                continue
             if _token_prefix_match(ka, kb) or difflib.SequenceMatcher(None, ka, kb).ratio() >= ratio:
                 pairs.append((a, b))
     return pairs

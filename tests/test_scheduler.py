@@ -84,7 +84,7 @@ def test_waits_while_file_changes_or_open_in_excel(tmp_path: Path):
 def test_ignores_temp_and_other_files(tmp_path: Path):
     cfg = _cfg(tmp_path)
     cfg.inbox_dir.mkdir(parents=True)
-    for n in ("~$x.xlsx", "x.xlsx.tmp", "notes.csv", ".hidden.xlsx"):
+    for n in ("~$x.xlsx", "x.xlsx.tmp", "notes.txt", ".hidden.xlsx", "~$x.csv"):
         (cfg.inbox_dir / n).write_bytes(b"x")
     assert InboxWatcher(cfg, clock=Clock()).poll() == []
 

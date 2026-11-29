@@ -75,6 +75,7 @@ def test_setup_interactive(here: Path):
         "y",                 # CC team
         "y",                 # test mode
         "",                  # inbox: default
+        "",                  # group dashboards folder: off
         "bob", PW, PW,       # login
         "y",                 # shortcuts
         "n",                 # autostart

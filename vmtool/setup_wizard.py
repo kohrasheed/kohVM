@@ -33,6 +33,7 @@ class Answers:
     test_mode: bool = True
     inbox: str | None = None  # None = <data_root>/inbox
     port: int | None = None  # dashboard port; None = keep current (default 8080)
+    portal: str | None = None  # group dashboards folder; "" = off; None = keep current
 
 
 def write_config(path: Path, a: Answers) -> Config:
@@ -55,6 +56,10 @@ def write_config(path: Path, a: Answers) -> Config:
     raw.setdefault("watcher", {})["enabled"] = True
     if a.port:
         raw.setdefault("web", {})["port"] = int(a.port)
+    if a.portal is not None:
+        portal = raw.setdefault("portal", {})
+        portal["enabled"] = bool(a.portal)
+        portal["folder"] = a.portal or None
 
     cfg = Config.model_validate(raw)  # fail before writing anything invalid
     header = (f"# {APP_NAME} configuration, written by `{APP_NAME} setup`.\n"

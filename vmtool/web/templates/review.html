@@ -25,7 +25,7 @@
 <datalist id="owners">{% for o in owners %}<option value="{{ o }}">{% endfor %}</datalist>
 
 <section class="card">
-  <h3>Waiting for review ({{ items|length }})</h3>
+  <h3>Waiting for review ({{ total }})</h3>
   {% if not items %}<p class="muted">Nothing waiting.</p>{% endif %}
   {% for sg in items %}
   <div class="sugg lvl-{{ sg.level }}">
@@ -64,6 +64,15 @@
   </div>
   {% endfor %}
 </section>
+
+{% if pages > 1 %}
+<nav class="pager small">
+  {% set base = '/review?cycle=' ~ cycle %}
+  {% if page_no > 1 %}<a href="{{ base }}&amp;page={{ page_no - 1 }}">Previous</a>{% endif %}
+  <span class="muted">Page {{ page_no }} of {{ pages }}</span>
+  {% if page_no < pages %}<a href="{{ base }}&amp;page={{ page_no + 1 }}">Next</a>{% endif %}
+</nav>
+{% endif %}
 
 <div class="grid">
 <section class="card">

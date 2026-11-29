@@ -12,7 +12,7 @@ from typing import Any, Iterator
 from urllib.parse import quote
 
 import yaml
-from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from vmtool import APP_NAME, __version__
 from vmtool.config import Config
-from vmtool.core import metrics, stats
+from vmtool.core import metrics, portal, stats
 from vmtool.core.pipeline import EXIT_BUSY, RunOptions, run_pipeline
 from vmtool.core.tracking import group_states
 from vmtool.core.text import norm_key
@@ -250,8 +250,8 @@ def create_app(cfg: Config) -> FastAPI:
                 c: Ctx = Depends(ctx), s: Session = Depends(db)):
         check_csrf(c, csrf)
         name = Path(file.filename or "upload.xlsx").name
-        if not name.lower().endswith(".xlsx"):
-            return page(request, "run.html", c, "run", error="Upload an .xlsx file.")
+        if not name.lower().endswith((".xlsx", ".csv")):
+            return page(request, "run.html", c, "run", error="Upload an .xlsx or .csv file.")
         limit = cfg.web.max_upload_mb * 1024 * 1024
         data = file.file.read(limit + 1)
         if len(data) > limit:
@@ -277,21 +277,27 @@ def create_app(cfg: Config) -> FastAPI:
                c: Ctx = Depends(ctx), s: Session = Depends(db)):
         from vmtool.core import review as rv
 
-        items = rv.pending(s, cycle or None)
+        try:
+            pg = max(1, int(request.query_params.get("page", "1")))
+        except ValueError:
+            pg = 1
+        total = rv.pending_count(s, cycle or None)
+        items = rv.pending(s, cycle or None, limit=PAGE_SIZE, offset=(pg - 1) * PAGE_SIZE)
         recent = list(s.scalars(select(Suggestion).where(Suggestion.status.in_(
             ("approved", "corrected", "rejected", "auto_applied"))).order_by(Suggestion.id.desc()).limit(40)))
         rules = list(s.scalars(select(PatternRule).where(PatternRule.status.in_(("proposed", "active")))
                                .order_by(PatternRule.status.desc(), PatternRule.id)))
         groups = sorted({g.name for g in s.scalars(select(SupportGroup))}, key=str.casefold)
-        owners = sorted({f.owner for f in s.scalars(select(Finding).where(Finding.owner.is_not(None),
-                                                                          Finding.held_reason.is_(None)).limit(5000))},
+        owners = sorted(s.scalars(select(Finding.owner).where(Finding.owner.is_not(None),
+                                                              Finding.held_reason.is_(None)).distinct().limit(2000)),
                         key=str.casefold)
-        return page(request, "review.html", c, "review", items=items, recent=recent, rules=rules, groups=groups,
+        return page(request, "review.html", c, "review", items=items, total=total, page_no=pg,
+                    pages=max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE), recent=recent, rules=rules, groups=groups,
                     owners=owners, acc=rv.accuracy(s, cycle or None), cycle=cycle or "", msg=msg, error=error,
                     cycles=_cycle_choices(s))
 
     @app.post("/review/{sid}/{action}")
-    def review_action(sid: int, action: str, csrf: str = Form(""), group: str = Form(""), owner: str = Form(""),
+    def review_action(sid: int, action: str, background: BackgroundTasks, csrf: str = Form(""), group: str = Form(""), owner: str = Form(""),
                       mail: str = Form(""), note: str = Form(""), back: str = Form(""),
                       c: Ctx = Depends(ctx), s: Session = Depends(db)):
         from vmtool.core import review as rv
@@ -309,6 +315,8 @@ def create_app(cfg: Config) -> FastAPI:
                 d = rv.set_outcome(s, sid, action, user)
             else:
                 return PlainTextResponse("unknown action", status_code=400)
+            if action in ("approve", "correct"):  # after the response, so a big group does not delay the click
+                background.add_task(portal.refresh_for_suggestion, cfg, sid)
             dest = f"/review?msg={quote(f'#{sid}: {d.note}')}"
         except rv.ReviewError as e:
             dest = f"/review?error={quote(f'#{sid}: {e}')}"

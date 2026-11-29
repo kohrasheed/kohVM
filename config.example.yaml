@@ -102,7 +102,7 @@ watcher:
   enabled: false                 # inbox polling; `watch` still runs tracking/reminders when off
   poll_seconds: 30               # loop tick
   stable_seconds: 10             # file must stay unchanged this long before it is read
-  patterns: ["*.xlsx"]
+  patterns: ["*.xlsx", "*.csv"]
 
 resolution:
   tier2_enabled: true            # rules and history
@@ -128,6 +128,11 @@ llm:
 web:
   host: 127.0.0.1
   port: 8080
+
+portal:                          # support-group dashboards, one workbook per group
+  enabled: false
+  folder: null                   # e.g. C:\Users\you\Company\VM Dashboards (synced SharePoint library)
+  max_findings: 100000           # rows in a group's Findings sheet, most urgent first
 
 run:
   stale_lock_hours: 6

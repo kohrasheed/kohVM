@@ -526,7 +526,11 @@ def alias_suggestions(group_names: list[str], counts: dict[str, int], k: Known,
 
 
 def persist(s: Session, cfg: Config, cycle_id: str, res: InferResult) -> None:
-    ids = {r.row_number: r.id for r in s.scalars(select(FindingRow).where(FindingRow.cycle_id == cycle_id))}
+    wanted = [d.finding.row_number for d in res.drafts] + [b.finding.row_number for b in res.invalid]
+    ids: dict[int, int] = {}
+    for start in range(0, len(wanted), 5000):  # only the rows that need an id, in chunks
+        ids.update(s.execute(select(FindingRow.row_number, FindingRow.id).where(
+            FindingRow.cycle_id == cycle_id, FindingRow.row_number.in_(wanted[start:start + 5000]))).all())
     now = repo.now()
     for d in res.drafts:
         s.add(Suggestion(

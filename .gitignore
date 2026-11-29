@@ -9,6 +9,7 @@ wheels/
 # Master sheets dropped by hand in the repo root hold vulnerability data: never commit them.
 # (Synthetic fixtures live in tests/fixtures/ and are committed.)
 /*.xlsx
+/*.csv
 ~$*.xlsx
 .claude/settings.local.json
 config.yaml.bak
