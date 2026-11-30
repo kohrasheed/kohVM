@@ -103,7 +103,8 @@ def write_launcher(project_dir: Path, config_path: Path) -> Path:
 
 def dashboard_url(cfg: Config) -> str:
     host = "127.0.0.1" if cfg.web.host in ("0.0.0.0", "::", "") else cfg.web.host
-    return f"http://{host}:{cfg.web.port}/"
+    scheme = "https" if (cfg.web.ssl_certfile and cfg.web.ssl_keyfile) else "http"
+    return f"{scheme}://{host}:{cfg.web.port}/"
 
 
 def _url_file(path: Path, url: str) -> Path:

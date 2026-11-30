@@ -260,3 +260,25 @@ def test_download_all_drafts_zip(env):
     assert len(names) == len(msgs) >= 1
     # the button is on the cycle page, and the zip is not offered on a run with no drafts
     assert "drafts.zip" in c.get(f"/cycles/{r2.cycle_id}").text
+
+
+def test_web_cli_serves_tls(tmp_path, monkeypatch):
+    import uvicorn
+    from vmtool.cli.main import app as cli_app
+
+    captured = {}
+    monkeypatch.setattr(uvicorn, "run", lambda application, **kw: captured.update(kw))
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text("paths: {data_root: data}\n", encoding="utf-8")
+    cert, key = tmp_path / "c.pem", tmp_path / "k.pem"
+    cert.write_text("cert"); key.write_text("key")
+    runner = CliRunner()
+    r = runner.invoke(cli_app, ["-c", str(cfg_file), "web", "--host", "127.0.0.1", "--port", "8099",
+                                "--ssl-certfile", str(cert), "--ssl-keyfile", str(key)])
+    assert r.exit_code == 0, r.output
+    assert captured.get("ssl_certfile") == str(cert) and captured.get("ssl_keyfile") == str(key)
+    assert "https://127.0.0.1:8099" in r.output
+    # one half alone is refused
+    captured.clear()
+    r2 = runner.invoke(cli_app, ["-c", str(cfg_file), "web", "--ssl-certfile", str(cert)])
+    assert r2.exit_code != 0 and not captured

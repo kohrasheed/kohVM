@@ -126,8 +126,11 @@ llm:
   allow_hosts: []                # hosts allowed even if they do not resolve to a private address
 
 web:
-  host: 127.0.0.1
+  host: 127.0.0.1               # 0.0.0.0 to serve the network (use TLS below, or a reverse proxy)
   port: 8080
+  ssl_certfile: null            # PEM cert; set both ssl_* to serve HTTPS directly
+  ssl_keyfile: null             # PEM private key (also set cookie_secure: true)
+  cookie_secure: false          # true when served over HTTPS
 
 portal:                          # support-group dashboards, one workbook per group
   enabled: false

@@ -558,7 +558,8 @@ def start(ctx: typer.Context, open_browser: bool = typer.Option(False, "--open",
     if open_browser:
         threading.Timer(1.5, webbrowser.open, [url]).start()
     try:
-        uvicorn.run(create_app(cfg), host=cfg.web.host, port=cfg.web.port, log_level="warning", server_header=False)
+        uvicorn.run(create_app(cfg), host=cfg.web.host, port=cfg.web.port, log_level="warning", server_header=False,
+                    **_tls_kwargs(cfg))
     except SystemExit:
         stop.set()
         typer.echo(_port_busy_message(cfg, url), err=True)
@@ -595,9 +596,26 @@ def watch(ctx: typer.Context, once: bool = typer.Option(False, "--once", help="R
         typer.echo("stopped")
 
 
+def _tls_kwargs(cfg: Config, cert: "Optional[Path]" = None, key: "Optional[Path]" = None) -> dict:
+    """uvicorn ssl kwargs from the --ssl-* options or config; empty dict means plain HTTP.
+
+    Raises typer.Exit if only one of cert/key is given (both are needed for HTTPS).
+    """
+    cert = cert or cfg.web.ssl_certfile
+    key = key or cfg.web.ssl_keyfile
+    if cert and key:
+        return {"ssl_certfile": str(cert), "ssl_keyfile": str(key)}
+    if cert or key:
+        typer.echo("HTTPS needs both an SSL certificate and a key (ssl_certfile and ssl_keyfile)", err=True)
+        raise typer.Exit(EXIT_ERROR)
+    return {}
+
+
 @app.command()
 def web(ctx: typer.Context, host: Optional[str] = typer.Option(None, help="Default: web.host from config."),
-        port: Optional[int] = typer.Option(None, help="Default: web.port from config.")) -> None:
+        port: Optional[int] = typer.Option(None, help="Default: web.port from config."),
+        ssl_certfile: Optional[Path] = typer.Option(None, help="PEM certificate to serve HTTPS (needs --ssl-keyfile)."),
+        ssl_keyfile: Optional[Path] = typer.Option(None, help="PEM private key for HTTPS.")) -> None:
     """Run the web UI."""
     import uvicorn
 
@@ -605,8 +623,10 @@ def web(ctx: typer.Context, host: Optional[str] = typer.Option(None, help="Defau
 
     cfg: Config = ctx.obj
     h, p = host or cfg.web.host, port or cfg.web.port
-    typer.echo(f"{APP_NAME} web UI on http://{h}:{p}/  (Ctrl+C to stop)")
-    uvicorn.run(create_app(cfg), host=h, port=p, log_level="warning", server_header=False)
+    tls = _tls_kwargs(cfg, ssl_certfile, ssl_keyfile)
+    scheme = "https" if tls else "http"
+    typer.echo(f"{APP_NAME} web UI on {scheme}://{h}:{p}/  (Ctrl+C to stop)")
+    uvicorn.run(create_app(cfg), host=h, port=p, log_level="warning", server_header=False, **tls)
 
 
 PASSWORD = typer.Option(..., prompt=True, hide_input=True, confirmation_prompt=True)

@@ -149,6 +149,12 @@ def _sent_cycle(tmp_path: Path, **extra) -> Config:
 
 def test_track_interval_and_daily_reminders(tmp_path: Path):
     cfg = _sent_cycle(tmp_path)
+    # Pin the initial send date so the working-day gap to the simulated reminder date never depends
+    # on when the test runs (the pipeline stamps the send with the real clock).
+    with make_session_factory(cfg)() as s:
+        for m in s.scalars(select(OutboundMessage).where(OutboundMessage.kind == "initial")):
+            m.processed_at = datetime(2026, 11, 25, 9, 0)
+        s.commit()
     now = [datetime(2026, 12, 6, 8, 0)]  # Sunday (working day), before 09:00
     sch = Scheduler(cfg, now=lambda: now[0], provider=FakeProvider(cfg.data_root / "outbox"))
     out = sch.tick()

@@ -200,6 +200,8 @@ class WebConfig(_Strict):  # phase 4
     session_hours: float = 12
     cookie_secure: bool = False  # true when served over HTTPS
     max_upload_mb: int = 1024  # a 1.5M-row CSV is several hundred MB
+    ssl_certfile: Path | None = None  # PEM certificate; set with ssl_keyfile to serve HTTPS directly
+    ssl_keyfile: Path | None = None  # PEM private key
 
 
 class PortalConfig(_Strict):
@@ -278,6 +280,8 @@ def _resolve_paths(cfg: Config, base: Path) -> Config:
     cfg.paths.inbox = fix(cfg.paths.inbox)
     cfg.mail.template_dir = fix(cfg.mail.template_dir)
     cfg.portal.folder = fix(cfg.portal.folder)
+    cfg.web.ssl_certfile = fix(cfg.web.ssl_certfile)
+    cfg.web.ssl_keyfile = fix(cfg.web.ssl_keyfile)
     return cfg
 
 
