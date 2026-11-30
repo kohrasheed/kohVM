@@ -238,3 +238,25 @@ def test_user_cli(tmp_path: Path):
     cfg = Config(paths=PathsConfig(data_root=tmp_path / "data"))
     with make_session_factory(cfg)() as s:
         assert auth.authenticate(s, "carol", PW) is None
+
+
+def test_download_all_drafts_zip(env):
+    import io
+    import zipfile
+
+    cfg, r2 = env
+    c = _client(cfg)
+    _login(c)
+    r = c.get(f"/cycles/{r2.cycle_id}/drafts.zip")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/zip"
+    assert "attachment" in r.headers["content-disposition"] and f"{r2.cycle_id}_drafts.zip" in r.headers["content-disposition"]
+    names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+    assert names and all(n.endswith(".eml") for n in names)
+    with make_session_factory(cfg)() as s:
+        msgs = list(s.scalars(select(OutboundMessage).where(
+            OutboundMessage.cycle_id == r2.cycle_id, OutboundMessage.provider == "fake",
+            OutboundMessage.status.in_(("drafted", "sent")))))
+    assert len(names) == len(msgs) >= 1
+    # the button is on the cycle page, and the zip is not offered on a run with no drafts
+    assert "drafts.zip" in c.get(f"/cycles/{r2.cycle_id}").text

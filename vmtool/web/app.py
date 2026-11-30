@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import json
 import re
+import zipfile
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
@@ -210,8 +212,46 @@ def create_app(cfg: Config) -> FastAPI:
                      and repo.completed_cycle_with_hash(s, cyc.file_hash) is None)
         return page(request, "cycle.html", c, "cycles", cycle=cyc, summary=cyc.summary or {}, held=held,
                     held_total=held_total, mismatches=mism, mism_total=mism_total, list_limit=LIST_LIMIT,
-                    states=states, groups=groups, files=files, can_rerun=can_rerun,
+                    states=states, groups=groups, files=files, can_rerun=can_rerun, drafts=len(_cycle_drafts(s, cid)),
                     messages=repo.messages_for_cycle(s, cid), msg=request.query_params.get("msg"))
+
+    def _cycle_drafts(s: Session, cid: str) -> list[tuple[str, Path]]:
+        """The .eml files written for this run (local 'fake' mail mode), named by group/kind for the zip."""
+        rows = s.scalars(select(OutboundMessage).where(
+            OutboundMessage.cycle_id == cid, OutboundMessage.provider == "fake",
+            OutboundMessage.status.in_(("drafted", "sent")), OutboundMessage.provider_ref.is_not(None))
+            .order_by(OutboundMessage.id))
+        out: list[tuple[str, Path]] = []
+        seen: set[str] = set()
+        for m in rows:
+            path = Path(m.provider_ref)
+            if path.suffix.lower() != ".eml" or not path.is_file():
+                continue
+            base = re.sub(r"[^A-Za-z0-9._-]+", "_", (m.tracking_id or m.kind or "message").strip("[] ")) or "message"
+            if m.kind == "reminder" and m.reminder_no:
+                base += f"_reminder{m.reminder_no}"
+            name, n = f"{base}.eml", 2
+            while name in seen:
+                name, n = f"{base}_{n}.eml", n + 1
+            seen.add(name)
+            out.append((name, path))
+        return out
+
+    @app.get("/cycles/{cid}/drafts.zip")
+    def cycle_drafts(cid: str, c: Ctx = Depends(ctx), s: Session = Depends(db)):
+        if not re.fullmatch(r"[0-9]{8}-[0-9]{2}", cid):
+            return PlainTextResponse("not found", status_code=404)
+        items = _cycle_drafts(s, cid)
+        if not items:
+            return PlainTextResponse("No draft e-mails for this run.", status_code=404)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, path in items:
+                z.write(path, arcname=name)
+        resp = Response(content=buf.getvalue(), media_type="application/zip")
+        resp.headers["Content-Disposition"] = f'attachment; filename="{cid}_drafts.zip"'
+        resp.headers["Content-Security-Policy"] = FILES_CSP
+        return resp
 
     @app.post("/cycles/{cid}/rerun")
     def cycle_rerun(cid: str, csrf: str = Form(""), c: Ctx = Depends(ctx), s: Session = Depends(db)):

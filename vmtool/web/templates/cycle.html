@@ -60,6 +60,8 @@
 </section>
 <section class="card">
   <h3>Files</h3>
+  {% if drafts %}<form action="/cycles/{{ cycle.id }}/drafts.zip" method="get" class="inline">
+    <button class="secondary">Download all {{ drafts }} draft e-mail(s) (.zip)</button></form>{% endif %}
   <ul class="files">
     {% for f in files %}<li><a href="/files/{{ cycle.id }}/{{ f }}">{{ f }}</a></li>{% else %}<li class="muted">None.</li>{% endfor %}
   </ul>
