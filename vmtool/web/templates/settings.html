@@ -36,4 +36,33 @@
   <p class="muted small">Manage users on the server: <code>{{ app_name }} user add | passwd | disable | list</code></p>
 </section>
 </div>
+
+<section class="card danger">
+  <h3>Danger zone</h3>
+  {% if msg %}<p class="okmsg">{{ msg }}</p>{% endif %}
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <p class="muted small">These delete data permanently and cannot be undone. Your logins and settings are kept.</p>
+  <div class="grid">
+    <form method="post" action="/settings/reset" class="stack">
+      <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+      <input type="hidden" name="scope" value="runs">
+      <h4>Remove all runs</h4>
+      <p class="muted small">Deletes every cycle, its findings, e-mails, tracking and files. Keeps the learned
+        owner mappings and rules, so future runs still resolve owners automatically.</p>
+      <label class="stack">Type <strong>DELETE</strong> to confirm
+        <input name="confirm" autocomplete="off" placeholder="DELETE"></label>
+      <button class="danger">Remove all runs</button>
+    </form>
+    <form method="post" action="/settings/reset" class="stack">
+      <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+      <input type="hidden" name="scope" value="all">
+      <h4>Full reset</h4>
+      <p class="muted small">Everything above, and also wipes the learned owner mappings and alias/pattern
+        rules. A clean slate.</p>
+      <label class="stack">Type <strong>RESET</strong> to confirm
+        <input name="confirm" autocomplete="off" placeholder="RESET"></label>
+      <button class="danger">Full reset</button>
+    </form>
+  </div>
+</section>
 {% endblock %}

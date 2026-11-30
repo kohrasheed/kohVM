@@ -84,5 +84,50 @@ def _unique(base: str, taken: set[str], sep: str) -> str:
     return f"{base}{sep}{n}"
 
 
+def clear_data(session: Session, cfg: Any, wipe_learned: bool) -> dict[str, int]:
+    """Delete all run data and the on-disk run artefacts. With wipe_learned, also delete the approved
+    owner mappings and pattern rules. Users, web sessions, the login/audit trail and config are kept.
+    Returns the number of rows removed per table.
+    """
+    import shutil
+    from pathlib import Path
+
+    from sqlalchemy import delete, func
+
+    from vmtool.store.models import (InboundMessage, MappingEntry, PatternRule, Suggestion)
+
+    # (model, extra filter). Run events that belong to a cycle go; login/audit events (cycle_id NULL) stay.
+    specs: list[tuple[Any, Any]] = [
+        (Finding, None), (OutboundMessage, None), (InboundMessage, None), (Suggestion, None),
+        (RunEvent, RunEvent.cycle_id.is_not(None)), (SupportGroup, None), (Cycle, None),
+    ]
+    if wipe_learned:
+        specs += [(MappingEntry, None), (PatternRule, None)]
+    counts: dict[str, int] = {}
+    for model, where in specs:
+        countq = select(func.count()).select_from(model)
+        delq = delete(model)
+        if where is not None:
+            countq, delq = countq.where(where), delq.where(where)
+        counts[model.__tablename__] = int(session.scalar(countq) or 0)
+        session.execute(delq)
+    session.commit()
+
+    portal_dir = cfg.portal.folder or cfg.data_root / "portal"
+    for d in (cfg.cycles_dir, cfg.archive_dir, cfg.data_root / "outbox", cfg.data_root / "uploads", portal_dir):
+        d = Path(d)
+        if not d.is_dir():
+            continue
+        for child in d.iterdir():  # empty the folder but keep it, so the dir layout is unchanged
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                try:
+                    child.unlink()
+                except OSError:
+                    pass
+    return counts
+
+
 def add_event(session: Session, cycle_id: str | None, event: str, level: str = "info", **detail: Any) -> None:
     session.add(RunEvent(ts=now(), cycle_id=cycle_id, level=level, event=event, detail=detail))

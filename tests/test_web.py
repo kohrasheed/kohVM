@@ -282,3 +282,41 @@ def test_web_cli_serves_tls(tmp_path, monkeypatch):
     captured.clear()
     r2 = runner.invoke(cli_app, ["-c", str(cfg_file), "web", "--ssl-certfile", str(cert)])
     assert r2.exit_code != 0 and not captured
+
+
+def test_settings_reset_runs_and_full(env, tmp_path):
+    from sqlalchemy import func
+
+    from vmtool.store.models import Cycle, Finding, MappingEntry
+
+    cfg, r2 = env
+    with make_session_factory(cfg)() as s:
+        s.add(MappingEntry(kind="asset", key="srv-1", value={"owner": "A"}, source="approved", active=True,
+                           created_at=datetime.now()))
+        s.commit()
+    c = _client(cfg)
+    csrf = _login(c)
+
+    # wrong confirmation removes nothing
+    r = c.post("/settings/reset", data={"scope": "runs", "confirm": "nope", "csrf": csrf})
+    assert r.status_code == 303 and "error" in r.headers["location"]
+    with make_session_factory(cfg)() as s:
+        assert s.scalar(select(func.count()).select_from(Cycle)) > 0
+
+    # remove runs: cycles/findings gone and files cleared, learned mapping kept
+    assert any(cfg.cycles_dir.rglob("*"))
+    r = c.post("/settings/reset", data={"scope": "runs", "confirm": "DELETE", "csrf": csrf})
+    assert r.status_code == 303 and "msg" in r.headers["location"]
+    with make_session_factory(cfg)() as s:
+        assert s.scalar(select(func.count()).select_from(Cycle)) == 0
+        assert s.scalar(select(func.count()).select_from(Finding)) == 0
+        assert s.scalar(select(func.count()).select_from(MappingEntry)) == 1  # learned data kept
+    assert not any(p.is_file() for p in cfg.cycles_dir.rglob("*"))
+    # login still works (users/sessions kept)
+    assert c.get("/settings").status_code == 200
+
+    # full reset wipes the mapping too
+    r = c.post("/settings/reset", data={"scope": "all", "confirm": "RESET", "csrf": csrf})
+    assert r.status_code == 303
+    with make_session_factory(cfg)() as s:
+        assert s.scalar(select(func.count()).select_from(MappingEntry)) == 0

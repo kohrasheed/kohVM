@@ -389,7 +389,28 @@ def create_app(cfg: Config) -> FastAPI:
         if sched.get("heartbeat"):
             age = (datetime.now() - datetime.fromisoformat(sched["heartbeat"])).total_seconds()
             stale = age > max(300, 3 * cfg.watcher.poll_seconds)
-        return page(request, "settings.html", c, "settings", config_text=text, users=users, sched=sched, stale=stale)
+        return page(request, "settings.html", c, "settings", config_text=text, users=users, sched=sched, stale=stale,
+                    msg=request.query_params.get("msg"), error=request.query_params.get("error"))
+
+    @app.post("/settings/reset")
+    def settings_reset(scope: str = Form(""), confirm: str = Form(""), csrf: str = Form(""),
+                       c: Ctx = Depends(ctx), s: Session = Depends(db)):
+        check_csrf(c, csrf)
+        if not c.user.is_admin:
+            return PlainTextResponse("admin only", status_code=403)
+        if scope not in ("runs", "all"):
+            return RedirectResponse("/settings?error=unknown+reset+scope", status_code=303)
+        want = "RESET" if scope == "all" else "DELETE"
+        if confirm.strip() != want:
+            return RedirectResponse(f"/settings?error={quote(f'type {want} to confirm; nothing was removed')}",
+                                    status_code=303)
+        counts = repo.clear_data(s, cfg, wipe_learned=(scope == "all"))
+        repo.add_event(s, None, "web_reset", username=c.user.username, scope=scope, removed=counts)
+        s.commit()
+        done = f"removed {counts.get('cycles', 0)} run(s) and their files"
+        if scope == "all":
+            done += f"; wiped {counts.get('mappings', 0)} owner mapping(s) and {counts.get('pattern_rules', 0)} rule(s)"
+        return RedirectResponse(f"/settings?msg={quote(done)}", status_code=303)
 
     return app
 
