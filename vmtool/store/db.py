@@ -26,6 +26,9 @@ def make_engine(cfg: Config) -> Engine:
             cur = dbapi_conn.cursor()
             cur.execute("PRAGMA journal_mode=WAL")  # readers (dashboard) don't block the weekly run
             cur.execute("PRAGMA synchronous=NORMAL")
+            # A big run holds the write lock while it commits; other writers (an activity-log entry,
+            # an owner approval) must wait for it rather than fail with "database is locked".
+            cur.execute("PRAGMA busy_timeout=30000")
             cur.close()
     Base.metadata.create_all(engine)
     migrate(engine)

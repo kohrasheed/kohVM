@@ -130,3 +130,14 @@ def test_defaults_without_file(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("VMTOOL_CONFIG", raising=False)
     cfg = load_config()
     assert isinstance(cfg, Config) and cfg.data_root == tmp_path / "data"
+
+
+def test_sqlite_busy_timeout_lets_writers_wait(tmp_path: Path):
+    from sqlalchemy import text
+
+    from vmtool.store.db import make_engine
+
+    cfg = Config.model_validate({"paths": {"data_root": str(tmp_path / "data")}})
+    with make_engine(cfg).connect() as conn:
+        assert conn.execute(text("PRAGMA journal_mode")).scalar().lower() == "wal"
+        assert conn.execute(text("PRAGMA busy_timeout")).scalar() == 30000
