@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Follow-up{% endblock %}
+{% block body %}
+<h1>Follow-up</h1>
+{% if msg %}<p class="okmsg">{{ msg }}</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+{% if not cyc %}
+<p class="muted">No completed runs yet. Once a sheet has been processed, your assigned groups show up here.</p>
+{% else %}
+<p class="muted small">Based on run <a href="/cycles/{{ cyc.id }}">{{ cyc.id }}</a>.</p>
+
+<section class="card">
+  <h3>Your groups</h3>
+  {% if not mine %}
+  <p class="muted">No groups are assigned to you yet.{% if editor %} Assign some under “Assign groups” below.{% else %}
+    Ask an admin to assign you some.{% endif %}</p>
+  {% else %}
+  <p>{{ summ.groups }} group(s) · <strong>{{ summ.chasing }}</strong> need follow-up ·
+    {{ summ.open }} open · {{ summ.overdue }} overdue · {{ summ.pending }} owner reviews · {{ summ.replied }} replied</p>
+  <table class="data">
+    <thead><tr><th>Group</th><th>E-mail state</th><th class="n">Open</th><th class="n">Overdue</th>
+      <th class="n">Reviews</th><th>Next reminder</th><th>Follow up?</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr{% if r.chase %} class="chase"{% endif %}>
+      <td>{{ r.name }}</td><td>{{ r.state }}</td>
+      <td class="n">{{ r.open }}</td><td class="n">{{ r.overdue }}</td><td class="n">{{ r.pending }}</td>
+      <td>{{ r.next_due|dt if r.next_due else '-' }}</td>
+      <td>{% if r.chase %}<strong>chase</strong>{% elif r.replied %}replied{% else %}ok{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
+{% if team is not none %}
+<section class="card">
+  <h3>Team overview</h3>
+  {% if not team %}<p class="muted small">No one has groups assigned yet.</p>{% else %}
+  <table class="data">
+    <thead><tr><th>Member</th><th class="n">Groups</th><th class="n">Need follow-up</th>
+      <th class="n">Open</th><th class="n">Overdue</th><th class="n">Reviews</th><th class="n">Replied</th></tr></thead>
+    <tbody>
+    {% for t in team %}
+    <tr><td>{{ t.user }}</td><td class="n">{{ t.groups }}</td><td class="n">{{ t.chasing }}</td>
+      <td class="n">{{ t.open }}</td><td class="n">{{ t.overdue }}</td><td class="n">{{ t.pending }}</td>
+      <td class="n">{{ t.replied }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h3>Assign groups</h3>
+  {% if not editor.groups %}
+  <p class="muted small">No groups are known yet — process a sheet first, then assign them here.</p>
+  {% else %}
+  <p class="muted small">Tick the groups each member follows up, then Save that member. Assignments are kept
+    across resets.</p>
+  {% for u in editor.users %}
+  <form method="post" action="/followup/assign" class="stack member">
+    <input type="hidden" name="csrf" value="{{ ctx.csrf }}">
+    <input type="hidden" name="username" value="{{ u }}">
+    <strong>{{ u }}</strong>
+    <div class="checks">
+      {% for k, n in editor.groups %}
+      <label><input type="checkbox" name="groups" value="{{ k }}"
+        {% if k in editor.assigned[u] %}checked{% endif %}> {{ n }}</label>
+      {% endfor %}
+    </div>
+    <button class="secondary">Save {{ u }}</button>
+  </form>
+  {% endfor %}
+  {% endif %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

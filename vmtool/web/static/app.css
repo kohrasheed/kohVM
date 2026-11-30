@@ -96,6 +96,10 @@ footer { text-align: center; padding: var(--space-4); font-size: 12px; color: va
   border: 1px solid var(--line); border-radius: var(--radius-lg); min-width: 0; overflow-x: auto; }
 .card.narrow { max-width: 640px; }
 .card.danger { border-color: var(--status-danger); }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-1) var(--space-3); }
+.checks label { display: flex; gap: var(--space-2); align-items: center; font-weight: 400; }
+form.member { border-top: 1px solid var(--line); padding-top: var(--space-3); }
+tr.chase td { background: var(--status-danger-bg); }
 p.okmsg { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--status-ok-bg, var(--surface-sunken)); color: var(--status-ok, var(--ink)); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: var(--space-4); }
 .card.wide { grid-column: 1 / -1; }

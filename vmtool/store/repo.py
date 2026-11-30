@@ -84,6 +84,45 @@ def _unique(base: str, taken: set[str], sep: str) -> str:
     return f"{base}{sep}{n}"
 
 
+def known_groups(session: Session) -> list[tuple[str, str]]:
+    """(key, name) of every support group seen so far, for the assignment picker."""
+    rows = list(session.execute(select(SupportGroup.key, SupportGroup.name).order_by(SupportGroup.name)))
+    if rows:
+        return [(k, n) for k, n in rows]
+    seen = session.execute(
+        select(Finding.group_key, Finding.group_name).where(Finding.group_key.is_not(None)).distinct())
+    return sorted({(k, n) for k, n in seen}, key=lambda kn: (kn[1] or "").casefold())
+
+
+def groups_for_user(session: Session, username: str) -> list[tuple[str, str]]:
+    from vmtool.store.models import Assignment
+
+    rows = session.execute(select(Assignment.group_key, Assignment.group_name)
+                           .where(Assignment.username == username).order_by(Assignment.group_name))
+    return [(k, n) for k, n in rows]
+
+
+def assignments_by_user(session: Session) -> dict[str, list[tuple[str, str]]]:
+    from vmtool.store.models import Assignment
+
+    out: dict[str, list[tuple[str, str]]] = {}
+    for a in session.scalars(select(Assignment).order_by(Assignment.username, Assignment.group_name)):
+        out.setdefault(a.username, []).append((a.group_key, a.group_name))
+    return out
+
+
+def set_user_groups(session: Session, username: str, pairs: list[tuple[str, str]]) -> None:
+    """Replace a member's assigned groups with the given (key, name) pairs."""
+    from sqlalchemy import delete
+
+    from vmtool.store.models import Assignment
+
+    session.execute(delete(Assignment).where(Assignment.username == username))
+    for key, name in pairs:
+        session.add(Assignment(username=username, group_key=key, group_name=name))
+    session.commit()
+
+
 def clear_data(session: Session, cfg: Any, wipe_learned: bool) -> dict[str, int]:
     """Delete all run data and the on-disk run artefacts. With wipe_learned, also delete the approved
     owner mappings and pattern rules. Users, web sessions, the login/audit trail and config are kept.

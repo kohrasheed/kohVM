@@ -43,6 +43,38 @@ CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src '
 FILES_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'"
 
 
+def _followup_rows(s: Session, cfg: Config, cyc: Cycle, pairs: list[tuple[str, str]]) -> tuple[list[dict], dict]:
+    """Per assigned group, its follow-up status in this run; plus a totals summary for the member."""
+    states = {st.group_key: st for st in group_states(s, cfg, cyc.id)}
+    nums = stats.metrics_all(s, cfg, cyc.id, cyc.created_at.date())
+    pending = dict(s.execute(
+        select(Finding.group_key, func.count()).select_from(Suggestion)
+        .join(Finding, Finding.id == Suggestion.finding_id)
+        .where(Suggestion.cycle_id == cyc.id, Suggestion.status == "pending", Suggestion.kind == "owner")
+        .group_by(Finding.group_key)).all())
+    rows: list[dict] = []
+    summ = {"groups": len(pairs), "chasing": 0, "open": 0, "overdue": 0, "replied": 0, "pending": 0}
+    for key, name in pairs:
+        st = states.get(key)
+        m = nums.get(key)
+        open_, overdue = (m.open, m.overdue) if m else (0, 0)
+        pend = int(pending.get(key, 0))
+        state = st.state if st else "not mailed"
+        replied = bool(st and st.replied_at)
+        awaiting = state in ("sent", "reminded")
+        chase = awaiting or overdue > 0 or pend > 0
+        rows.append({"name": name, "code": st.code if st else "", "state": state, "open": open_, "overdue": overdue,
+                     "pending": pend, "chase": chase, "replied": replied,
+                     "next_due": st.next_reminder_due if st else None})
+        summ["open"] += open_
+        summ["overdue"] += overdue
+        summ["pending"] += pend
+        summ["replied"] += int(replied)
+        summ["chasing"] += int(chase)
+    rows.sort(key=lambda r: (not r["chase"], -r["overdue"], (r["name"] or "").casefold()))
+    return rows, summ
+
+
 class NeedLogin(Exception):
     pass
 
@@ -278,6 +310,36 @@ def create_app(cfg: Config) -> FastAPI:
         resp = FileResponse(target, filename=target.name, content_disposition_type="inline" if inline else "attachment")
         resp.headers["Content-Security-Policy"] = FILES_CSP
         return resp
+
+    # --- follow-up (VM team members own groups) --------------------------------
+    @app.get("/followup", response_class=HTMLResponse)
+    def followup(request: Request, c: Ctx = Depends(ctx), s: Session = Depends(db)):
+        cyc = repo.last_completed_cycle(s)
+        mine = repo.groups_for_user(s, c.user.username)
+        rows, summ = (_followup_rows(s, cfg, cyc, mine) if cyc and mine else ([], None))
+        team = editor = None
+        if c.user.is_admin:
+            by_user = repo.assignments_by_user(s)
+            if cyc:
+                team = [{"user": u, **_followup_rows(s, cfg, cyc, pairs)[1]} for u, pairs in sorted(by_user.items())]
+            users = [u.username for u in s.scalars(select(User).where(User.active.is_(True)).order_by(User.username))]
+            editor = {"users": users, "groups": repo.known_groups(s),
+                      "assigned": {u: [k for k, _ in by_user.get(u, [])] for u in users}}
+        return page(request, "followup.html", c, "followup", cyc=cyc, rows=rows, summ=summ, mine=mine, team=team,
+                    editor=editor, msg=request.query_params.get("msg"), error=request.query_params.get("error"))
+
+    @app.post("/followup/assign")
+    def followup_assign(username: str = Form(""), groups: list[str] = Form([]), csrf: str = Form(""),
+                        c: Ctx = Depends(ctx), s: Session = Depends(db)):
+        check_csrf(c, csrf)
+        if not c.user.is_admin:
+            return PlainTextResponse("admin only", status_code=403)
+        known = dict(repo.known_groups(s))
+        pairs = [(k, known[k]) for k in groups if k in known]
+        if username:
+            repo.set_user_groups(s, username, pairs)
+        return RedirectResponse(f"/followup?msg={quote(f'{username}: {len(pairs)} group(s) assigned')}",
+                                status_code=303)
 
     # --- run now ---------------------------------------------------------------
     @app.get("/run", response_class=HTMLResponse)

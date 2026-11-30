@@ -239,6 +239,19 @@ class User(Base):
     last_login: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class Assignment(Base):
+    """Which support groups a VM-team member (a login) follows up. Org structure, not run data:
+    it survives both reset scopes."""
+
+    __tablename__ = "assignments"
+    __table_args__ = (Index("uq_assignment", "username", "group_key", unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(64), index=True)
+    group_key: Mapped[str] = mapped_column(String(256), index=True)
+    group_name: Mapped[str] = mapped_column(String(256))
+
+
 class WebSession(Base):
     __tablename__ = "web_sessions"
 

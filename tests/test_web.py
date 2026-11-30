@@ -320,3 +320,35 @@ def test_settings_reset_runs_and_full(env, tmp_path):
     assert r.status_code == 303
     with make_session_factory(cfg)() as s:
         assert s.scalar(select(func.count()).select_from(MappingEntry)) == 0
+
+
+def test_followup_assign_worklist_and_persists(env):
+    from sqlalchemy import func
+
+    from vmtool.store.models import Assignment, SupportGroup
+
+    cfg, r2 = env
+    with make_session_factory(cfg)() as s:
+        groups = [(g.key, g.name) for g in s.scalars(select(SupportGroup).order_by(SupportGroup.name))][:2]
+    assert len(groups) == 2
+    c = _client(cfg)
+    csrf = _login(c)
+
+    r = c.post("/followup/assign", data={"username": "alice", "groups": [k for k, _ in groups], "csrf": csrf})
+    assert r.status_code == 303
+    page = c.get("/followup").text
+    assert "Your groups" in page and "Team overview" in page and "Assign groups" in page
+    for _, name in groups:
+        assert name in page
+
+    # assignments are org structure: they survive a full reset
+    assert c.post("/settings/reset", data={"scope": "all", "confirm": "RESET", "csrf": csrf}).status_code == 303
+    with make_session_factory(cfg)() as s:
+        assert s.scalar(select(func.count()).select_from(Assignment)) == 2
+
+    # non-admin cannot edit assignments
+    with make_session_factory(cfg)() as s:
+        u = s.scalars(select(__import__("vmtool.store.models", fromlist=["User"]).User)).first()
+        u.is_admin = False
+        s.commit()
+    assert c.post("/followup/assign", data={"username": "alice", "groups": [], "csrf": csrf}).status_code == 403

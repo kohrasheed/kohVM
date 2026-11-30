@@ -52,10 +52,13 @@ def _open_by_group(cfg: Config, cycle_id: str) -> dict[str, list[Finding]]:
 
 
 def _assets(path: Path) -> list[tuple[str, str]]:
-    ws = load_workbook(path, read_only=True)["Findings"]
-    rows = ws.iter_rows(values_only=True)
-    head = list(next(rows))
-    return sorted((r[head.index("Asset")], r[head.index("Software")]) for r in rows)
+    wb = load_workbook(path, read_only=True)  # read_only keeps the file open until close(); on Windows a
+    try:                                      # leaked handle blocks the next run from replacing the file
+        rows = wb["Findings"].iter_rows(values_only=True)
+        head = list(next(rows))
+        return sorted((r[head.index("Asset")], r[head.index("Software")]) for r in rows)
+    finally:
+        wb.close()
 
 
 def _texts(path: Path) -> str:
