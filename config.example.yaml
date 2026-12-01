@@ -33,6 +33,7 @@ columns:
     exposure: "Exposure (External / Internal)"
     asset: "Asset"
     asset_type: "Asset type"
+    operating_system: "Operating system"   # optional; used by data.park_os_contains
     environment: "Environment"
     ticket_ref: "Ticket ref (INC)"
     ticket_state: "Ticket state"
@@ -50,6 +51,10 @@ data:
   email_statuses: [New, In Progress]
   group_column: support_group                     # or support_group_cmdb
   identity_fields: [asset, software]              # finding identity across cycles
+  route_to_group: false        # true = e-mail the "Support group mail" mailbox, not individual owners
+  park_asset_types: []         # e.g. ["Workstation"] - reassign to park_group and never e-mail
+  park_os_contains: []         # e.g. ["windows 10", "windows 11"] - matched against Operating system
+  park_group: IT-workstation-temp
 
 validation:
   anomaly_row_change_pct: 50     # hard stop if rows change more than this vs last cycle

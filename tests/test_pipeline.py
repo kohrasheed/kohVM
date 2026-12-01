@@ -306,3 +306,42 @@ def test_real_sample(cfg: Config):
     assert a.rows_read == 7
     res = run_pipeline(REAL_SAMPLE, cfg)
     assert res.exit_code == EXIT_OK, res.message
+
+
+def test_park_workstations_reassigned_and_not_emailed(tmp_path: Path, cfg: Config):
+    cfg.data.park_asset_types = ["Workstation"]
+    cfg.data.park_os_contains = ["windows 10"]
+    base = synthetic.SAMPLE_ROWS[0]
+    rows = [
+        dict(base),  # a Web server with a real owner: stays normal, emailable
+        {**base, "asset": "WS-001", "asset_type": "Workstation", "operating_system": "Windows 11 Pro",
+         "support_group": "End User Computing", "status": "New"},
+        {**base, "asset": "SRV-OLD", "asset_type": "Server", "operating_system": "Windows 10 Enterprise",
+         "support_group": "Server Ops", "status": "New"},
+    ]
+    f = synthetic.write_master(tmp_path / "m.xlsx", rows)
+    a = analyze(read_master(f.read_bytes(), cfg), cfg)
+    by_asset = {x.f.get("asset"): x for x in a.findings}
+    for asset in ("WS-001", "SRV-OLD"):  # parked by asset type and by OS match
+        p = by_asset[asset]
+        assert p.group_name == "IT-workstation-temp" and not p.emailable
+        assert p.held_reasons == ["parked (workstation)"]
+    assert by_asset[base["asset"]].emailable and by_asset[base["asset"]].group_name != "IT-workstation-temp"
+
+
+def test_route_to_group_uses_group_mailbox(tmp_path: Path, cfg: Config):
+    cfg.data.route_to_group = True
+    base = synthetic.SAMPLE_ROWS[0]
+    rows = [
+        {**base, "owner": None, "owner_mail": None, "support_group": "Web Hosting",
+         "support_group_mail": "web-team@example.com", "status": "New"},
+        {**base, "asset": "NOMAIL-1", "owner": None, "owner_mail": None, "support_group": "No Mailbox Group",
+         "support_group_mail": None, "status": "New"},
+    ]
+    f = synthetic.write_master(tmp_path / "m.xlsx", rows, include_mailbox=True)
+    a = analyze(read_master(f.read_bytes(), cfg), cfg)
+    by_asset = {x.f.get("asset"): x for x in a.findings}
+    routed = by_asset[base["asset"]]
+    assert routed.emailable and routed.owner_emails == ["web-team@example.com"] and not routed.held
+    held = by_asset["NOMAIL-1"]  # no group mailbox -> held, not emailed
+    assert not held.emailable and "blank support group mail" in held.held_reasons

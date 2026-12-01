@@ -42,6 +42,7 @@ DEFAULT_COLUMNS: dict[str, str] = {
     "exposure": "Exposure (External / Internal)",
     "asset": "Asset",
     "asset_type": "Asset type",
+    "operating_system": "Operating system",
     "environment": "Environment",
     "ticket_ref": "Ticket ref (INC)",
     "ticket_state": "Ticket state",
@@ -51,7 +52,7 @@ DEFAULT_COLUMNS: dict[str, str] = {
     "support_group_cmdb": "Support group (CMDB)",
     "support_group_mail": "Support group mail",
 }
-OPTIONAL_COLUMNS = ("support_group_mail",)
+OPTIONAL_COLUMNS = ("support_group_mail", "operating_system")
 
 
 class _Strict(BaseModel):
@@ -96,6 +97,15 @@ class DataConfig(_Strict):
     email_statuses: list[str] = ["New", "In Progress"]
     group_column: Literal["support_group", "support_group_cmdb"] = "support_group"
     identity_fields: list[str] = ["asset", "software"]
+    # Route group e-mail to the "Support group mail" mailbox instead of individual owners
+    # (owner / owner mail then aren't needed to send). The column must be present.
+    route_to_group: bool = False
+    # Park findings (reassign to `park_group`, never e-mail) whose Asset type matches park_asset_types
+    # (case-insensitive) or whose Operating system contains one of park_os_contains (case-insensitive).
+    # For Windows 10/11 workstations: park_asset_types ["Workstation"], or park_os_contains ["windows 10", "windows 11"].
+    park_asset_types: list[str] = []
+    park_os_contains: list[str] = []
+    park_group: str = "IT-workstation-temp"
 
 
 class ValidationConfig(_Strict):

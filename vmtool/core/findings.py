@@ -167,4 +167,23 @@ def analyze(sheet: Sheet, cfg: Config) -> Analysis:
     for f in findings:
         f.emailable = not f.held and norm_key(f.f.get("status")) in email_statuses
 
+    _park_findings(findings, cfg)
     return Analysis(sheet, findings, duplicates, warnings, mismatches)
+
+
+def _park_findings(findings: list[Finding], cfg: Config) -> None:
+    """Reassign matching findings (e.g. Windows 10/11 workstations) to the park group and never e-mail
+    them. Runs last so it overrides owner resolution and the emailable flag."""
+    types = {norm_key(t) for t in cfg.data.park_asset_types}
+    os_subs = [s.casefold() for s in cfg.data.park_os_contains]
+    if not types and not os_subs:
+        return
+    gkey = norm_key(cfg.data.park_group) or None
+    for f in findings:
+        os_val = str(f.f.get("operating_system") or "").casefold()
+        if (types and norm_key(f.f.get("asset_type")) in types) or (os_subs and any(s in os_val for s in os_subs)):
+            f.group_name, f.group_key = cfg.data.park_group, gkey
+            f.owner_emails = []
+            f.resolution_tier = None
+            f.held_reasons = ["parked (workstation)"]
+            f.emailable = False
